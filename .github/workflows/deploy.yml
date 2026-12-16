@@ -19,6 +19,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # This repository uses the SHA-256 object format; git must default to
+      # sha256 or actions/checkout's internal `git init` (sha1) cannot fetch.
+      - run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -37,6 +40,22 @@ jobs:
         run: |
           export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium || true)"
           node scripts/smoke-test.mjs
+      - name: Ensure GitHub Pages is enabled (build_type=workflow)
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer $TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pages")
+          echo "pages api status: $code"
+          if [ "$code" = "404" ]; then
+            echo "enabling GitHub Pages…"
+            curl -s -X POST \
+              -H "Authorization: Bearer $TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/pages" \
+              -d '{"build_type":"workflow"}'
+          fi
+        env:
+          TOKEN: ${{ github.token }}
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload artifact

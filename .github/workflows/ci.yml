@@ -16,6 +16,9 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     steps:
+      # This repository uses the SHA-256 object format; git must default to
+      # sha256 or actions/checkout's internal `git init` (sha1) cannot fetch.
+      - run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
