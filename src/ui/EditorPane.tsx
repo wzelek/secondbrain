@@ -24,6 +24,14 @@ import { useAppStore } from "../state/store.js";
 import type { VaultService } from "../core/vault.js";
 import { computeStats } from "../core/stats.js";
 import { baseName, stripMdExtension } from "../core/filetree.js";
+import {
+  boldTransform,
+  commandFrom,
+  cycleHeading,
+  italicTransform,
+  toggleChecklist,
+} from "./editorTransforms.js";
+import { livePreviewExtension } from "./livePreview.js";
 
 const AUTOSAVE_DELAY_MS = 600;
 const STATS_DELAY_MS = 300;
@@ -141,6 +149,15 @@ export function EditorPane({ path }: EditorPaneProps) {
       history(),
       markdown(),
       keymap.of([
+        // Formatting shortcuts (first-match wins; non-matching transforms
+        // return false and fall through to the default bindings).
+        // NOTE: Enter / list continuation is handled by @codemirror/lang-markdown's
+        // own high-priority keymap (insertNewlineContinueMarkup), which also
+        // preserves checklist markers — so we do not bind Enter here.
+        { key: "Mod-Enter", run: commandFrom(toggleChecklist) },
+        { key: "Mod-b", run: commandFrom(boldTransform) },
+        { key: "Mod-i", run: commandFrom(italicTransform) },
+        { key: "Mod-Shift-h", run: commandFrom(cycleHeading) },
         ...defaultKeymap,
         ...historyKeymap,
         ...completionKeymap,
@@ -154,6 +171,7 @@ export function EditorPane({ path }: EditorPaneProps) {
         },
       ]),
       autocompletion({ override: [wikilinkCompletions(service)] }),
+      livePreviewExtension((target) => service.resolveTarget(target) !== null),
       sbTheme,
       syntaxHighlighting(sbHighlight),
       EditorView.lineWrapping,

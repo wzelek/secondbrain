@@ -155,11 +155,27 @@ async function main() {
     await page.waitForSelector(".cm-content", { timeout: 5000 });
     await page.click(".cm-content");
     await page.keyboard.type(
-      "# Smoke Heading\n\nThis note links to [[Missing Note]] and has #smoketag.\n\n- [ ] a task\n",
+      "# Smoke Heading\n\nThis note links to [[Missing Note]] and has #smoketag.\n\n- [ ] a task",
     );
+    // List continuation: Enter at the end of a checklist item creates a new
+    // checklist item (handled by @codemirror/lang-markdown, marker preserved).
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("more task");
     await sleep(1200); // autosave debounce + margin
     const bodyText = await page.content();
     check("status bar reports Saved after autosave", bodyText.includes("Saved"));
+    const editorDoc = await page.evaluate(
+      () => document.querySelector(".cm-content")?.textContent ?? "",
+    );
+    check("list continuation creates new checklist item", editorDoc.includes("- [ ] more task"));
+    const livePreviewCount = await page.evaluate(
+      () => document.querySelectorAll(".sb-live-wikilink").length,
+    );
+    check("live preview decorates wikilinks", livePreviewCount > 0);
+    const liveHeadingCount = await page.evaluate(
+      () => document.querySelectorAll(".sb-live-h1").length,
+    );
+    check("live preview styles headings", liveHeadingCount > 0);
 
     // --- backlinks panel ----------------------------------------------------
     // Create a second note linking to the first.

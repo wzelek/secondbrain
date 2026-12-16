@@ -261,3 +261,50 @@ body {
 .sb-preview li input[type="checkbox"] {
   margin-right: 0.4em;
 }
+
+/* ------------------------------------------------------------ live preview */
+
+.sb-live-wikilink {
+  color: var(--sb-accent);
+  border-radius: 3px;
+}
+
+.sb-live-wikilink-broken {
+  color: var(--sb-danger);
+  text-decoration: underline dotted;
+}
+
+.sb-live-embed {
+  color: var(--sb-text-muted);
+  font-style: italic;
+}
+
+.cm-editor .sb-live-h1 {
+  font-size: 1.5em;
+  font-weight: 700;
+}
+
+.cm-editor .sb-live-h2 {
+  font-size: 1.3em;
+  font-weight: 700;
+}
+
+.cm-editor .sb-live-h3 {
+  font-size: 1.15em;
+  font-weight: 650;
+}
+
+.cm-editor .sb-live-h4 {
+  font-weight: 650;
+}
+
+.cm-editor .sb-live-h5,
+.cm-editor .sb-live-h6 {
+  font-weight: 600;
+  color: var(--sb-text-muted);
+}
+
+.cm-editor .sb-live-task {
+  /* subtle emphasis for task lines; the marker itself stays visible */
+  background: linear-gradient(transparent 60%, var(--sb-accent-soft) 60%);
+}
