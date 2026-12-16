@@ -70,11 +70,13 @@ Four layers, strictly separated (details in [docs/ARCHITECTURE.md](./docs/ARCHIT
 
 ## Deployment
 
-The web build is published to GitHub Pages via GitHub Actions (`.github/workflows/`).
-**Setup note:** the Pages site must have its source set to "GitHub Actions"
-(Repository → Settings → Pages → Build and deployment → Source). Once enabled, every
-push to `main` deploys automatically. The Tauri desktop shell is a later milestone;
-the adapter layer is designed for it.
+The web build is published to GitHub Pages via GitHub Actions
+(`.github/workflows/deploy.yml`): **https://wzelek.github.io/secondbrain/**
+
+Every push to `main` runs lint, typecheck, unit tests, the production build and the
+E2E smoke test in CI, then deploys. The Pages site is enabled with source
+"GitHub Actions" (the deploy workflow enables it automatically if missing).
+The Tauri desktop shell is a later milestone; the adapter layer is designed for it.
 
 ## License
 

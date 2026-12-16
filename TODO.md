@@ -78,6 +78,8 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 ### CI/CD & docs
 
 - [x] GitHub Actions: CI (lint + typecheck + test) and Pages deployment
+      (live: https://wzelek.github.io/secondbrain/, verified by E2E smoke test
+      against the production URL)
 - [x] README, CHANGELOG, docs/ARCHITECTURE.md, this TODO.md
 
 ---
