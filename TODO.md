@@ -147,6 +147,10 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 
 ## Known limitations (documented, not silent)
 
+- **CI quirk (solved):** this repository uses the SHA-256 git object format.
+  `actions/checkout` runs `git init` internally (SHA-1 default), which cannot
+  fetch from a SHA-256 server. Both workflows therefore set
+  `init.defaultObjectFormat=sha256` before checkout. Do not remove that step.
 - Editor is source-mode + separate preview panes; in-editor live preview
   decorations are Milestone 2.
 - Inline embeds (`![[Note]]` mid-line) render as clickable chips; whole-line

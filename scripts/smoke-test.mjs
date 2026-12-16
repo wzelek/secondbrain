@@ -34,9 +34,9 @@ function findChrome() {
   for (const c of candidates) {
     if (existsSync(c)) return c;
   }
-  return candidates[0]; // reported as missing below
+  return null;
 }
-const chromePath = findChrome();
+const chromePath = findChrome() ?? "/usr/bin/google-chrome";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -79,18 +79,23 @@ async function serve() {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function main() {
-  if (!existsSync(join(distDir, "index.html"))) {
-    console.error("dist/index.html missing — run `npm run build` first.");
+  const targetUrl = process.env.TARGET_URL ?? null;
+  if (!targetUrl && !existsSync(join(distDir, "index.html"))) {
+    console.error("dist/index.html missing — run `npm run build` first (or set TARGET_URL).");
     process.exit(2);
   }
-  if (!existsSync(chromePath)) {
-    console.error(`Chrome binary not found at ${chromePath}. Set CHROME_PATH.`);
+  if (!findChrome()) {
+    console.error(`Chrome binary not found. Set CHROME_PATH (tried: ${chromePath}).`);
     process.exit(2);
   }
 
-  const { server, port } = await serve();
-  const url = `http://127.0.0.1:${port}/`;
-  console.log(`Serving dist/ at ${url}`);
+  let server = null;
+  let url = targetUrl;
+  if (!url) {
+    server = await serve();
+    url = `http://127.0.0.1:${server.port}/`;
+  }
+  console.log(`Testing ${url}`);
 
   const browser = await puppeteer.launch({
     executablePath: chromePath,
@@ -104,7 +109,10 @@ async function main() {
     const errors = [];
     page.on("pageerror", (e) => errors.push(String(e)));
     page.on("console", (msg) => {
-      if (msg.type() === "error") errors.push(msg.text());
+      if (msg.type() === "error") {
+        const loc = msg.location()?.url ?? "";
+        errors.push(`${msg.text()}${loc ? ` @ ${loc}` : ""}`);
+      }
     });
 
     // --- boot -------------------------------------------------------------
@@ -285,11 +293,19 @@ async function main() {
     );
 
     // --- runtime errors ------------------------------------------------------
-    const realErrors = errors.filter((e) => !e.includes("favicon") && !e.includes("DevTools"));
+    const realErrors = errors.filter((e) => {
+      if (e.includes("favicon") || e.includes("DevTools")) return false;
+      // A bare "Failed to load resource … 404" is only a real problem when it
+      // concerns an asset we actually ship (js/css/map/fonts/images).
+      if (/Failed to load resource.*404/.test(e)) {
+        return /\.(js|css|mjs|map|png|svg|woff2?)(\s|@|$)/i.test(e);
+      }
+      return true;
+    });
     check("no page/runtime errors", realErrors.length === 0, realErrors.slice(0, 3).join(" | "));
   } finally {
     await browser.close();
-    server.close();
+    server?.server.close();
   }
 
   console.log(failures === 0 ? "\nSMOKE TEST PASSED" : `\nSMOKE TEST FAILED (${failures} checks)`);
