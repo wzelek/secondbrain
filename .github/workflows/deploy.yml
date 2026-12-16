@@ -42,17 +42,27 @@ jobs:
           node scripts/smoke-test.mjs
       - name: Ensure GitHub Pages is enabled (build_type=workflow)
         run: |
-          code=$(curl -s -o /dev/null -w "%{http_code}" \
+          code=$(curl -s -o /tmp/pages-get.json -w "%{http_code}" \
             -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/$GITHUB_REPOSITORY/pages")
-          echo "pages api status: $code"
-          if [ "$code" = "404" ]; then
-            echo "enabling GitHub Pages…"
-            curl -s -X POST \
-              -H "Authorization: Bearer $TOKEN" \
-              -H "Accept: application/vnd.github+json" \
-              "https://api.github.com/repos/$GITHUB_REPOSITORY/pages" \
-              -d '{"build_type":"workflow"}'
+          echo "GET /pages -> $code"
+          if [ "$code" != "404" ]; then
+            echo "GitHub Pages already configured:"
+            cat /tmp/pages-get.json
+            exit 0
+          fi
+          pcode=$(curl -s -o /tmp/pages-post.json -w "%{http_code}" -X POST \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/pages" \
+            -d '{"build_type":"workflow"}')
+          echo "POST /pages -> $pcode"
+          cat /tmp/pages-post.json
+          if [ "$pcode" != "201" ]; then
+            echo "::error::Could not enable GitHub Pages automatically (HTTP $pcode)."
+            echo "::error::Enable it manually: repository Settings → Pages → Build and deployment → Source: GitHub Actions, then re-run this workflow."
+            exit 1
           fi
         env:
           TOKEN: ${{ github.token }}
