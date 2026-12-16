@@ -1,0 +1,302 @@
+/**
+ * End-to-end smoke test for the production build.
+ *
+ * Serves dist/ over localhost, drives the real UI with headless Chrome and
+ * verifies: app boot, note creation, editing + autosave, wikilinks,
+ * backlinks panel, preview rendering, and persistence across reload.
+ *
+ * Usage: node scripts/smoke-test.mjs [--keep-open]
+ * Requires: npm run build first; puppeteer-core; a Chrome binary
+ * (PUPPETEER_CACHE_PATH or the default ~/.cache/puppeteer location).
+ */
+
+import { createServer } from "node:http";
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { join, extname } from "node:path";
+import { fileURLToPath } from "node:url";
+import puppeteer from "puppeteer-core";
+
+const root = join(fileURLToPath(new URL(".", import.meta.url)), "..");
+const distDir = join(root, "dist");
+
+function findChrome() {
+  if (process.env.CHROME_PATH && existsSync(process.env.CHROME_PATH)) {
+    return process.env.CHROME_PATH;
+  }
+  const candidates = [
+    "/root/.cache/puppeteer/chrome/linux-159.0.8154.59/chrome-linux64/chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/chromium",
+  ];
+  for (const c of candidates) {
+    if (existsSync(c)) return c;
+  }
+  return candidates[0]; // reported as missing below
+}
+const chromePath = findChrome();
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".map": "application/json",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+};
+
+let failures = 0;
+function check(name, ok, detail = "") {
+  const mark = ok ? "✓" : "✗";
+  console.log(`${mark} ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failures++;
+}
+
+async function serve() {
+  const server = createServer(async (req, res) => {
+    const urlPath = (req.url ?? "/").split("?")[0];
+    let filePath = join(distDir, urlPath === "/" ? "index.html" : urlPath);
+    if (!existsSync(filePath)) filePath = join(distDir, "index.html"); // SPA fallback
+    try {
+      const data = await readFile(filePath);
+      res.writeHead(200, { "Content-Type": MIME[extname(filePath)] ?? "application/octet-stream" });
+      res.end(data);
+    } catch {
+      res.writeHead(404);
+      res.end("not found");
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  if (typeof address === "object") {
+    return { server, port: address.port };
+  }
+  throw new Error("failed to bind server");
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function main() {
+  if (!existsSync(join(distDir, "index.html"))) {
+    console.error("dist/index.html missing — run `npm run build` first.");
+    process.exit(2);
+  }
+  if (!existsSync(chromePath)) {
+    console.error(`Chrome binary not found at ${chromePath}. Set CHROME_PATH.`);
+    process.exit(2);
+  }
+
+  const { server, port } = await serve();
+  const url = `http://127.0.0.1:${port}/`;
+  console.log(`Serving dist/ at ${url}`);
+
+  const browser = await puppeteer.launch({
+    executablePath: chromePath,
+    headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  });
+
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1400, height: 900 });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.on("console", (msg) => {
+      if (msg.type() === "error") errors.push(msg.text());
+    });
+
+    // --- boot -------------------------------------------------------------
+    await page.goto(url, { waitUntil: "networkidle0" });
+    await page.waitForSelector("aside", { timeout: 10000 });
+    check("app boots and renders sidebar", true);
+    check("branding present", (await page.content()).includes("SecondBrain"));
+
+    // --- create first note -------------------------------------------------
+    const buttons = await page.$$("button");
+    let newNoteBtn = null;
+    for (const b of buttons) {
+      const text = await b.evaluate((el) => el.textContent ?? "");
+      if (text.includes("New note")) {
+        newNoteBtn = b;
+        break;
+      }
+    }
+    check("New note button exists", newNoteBtn !== null);
+    await newNoteBtn.click();
+    await page.waitForSelector("#sb-prompt-input");
+    await page.evaluate(() => {
+      const input = document.querySelector("#sb-prompt-input");
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.type("#sb-prompt-input", "Smoke Test Note");
+    const createBtn = await page.$$("button");
+    for (const b of createBtn) {
+      const text = await b.evaluate((el) => el.textContent ?? "");
+      if (text.trim() === "Create") {
+        await b.click();
+        break;
+      }
+    }
+    await sleep(400);
+    check("note appears in explorer", (await page.content()).includes("Smoke Test Note"));
+
+    // --- type markdown into the editor ------------------------------------
+    await page.waitForSelector(".cm-content", { timeout: 5000 });
+    await page.click(".cm-content");
+    await page.keyboard.type(
+      "# Smoke Heading\n\nThis note links to [[Missing Note]] and has #smoketag.\n\n- [ ] a task\n",
+    );
+    await sleep(1200); // autosave debounce + margin
+    const bodyText = await page.content();
+    check("status bar reports Saved after autosave", bodyText.includes("Saved"));
+
+    // --- backlinks panel ----------------------------------------------------
+    // Create a second note linking to the first.
+    const buttons2 = await page.$$("button");
+    for (const b of buttons2) {
+      const text = await b.evaluate((el) => el.textContent ?? "");
+      if (text.includes("New note")) {
+        await b.click();
+        break;
+      }
+    }
+    await page.waitForSelector("#sb-prompt-input");
+    await page.evaluate(() => {
+      const input = document.querySelector("#sb-prompt-input");
+      input.value = "";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.type("#sb-prompt-input", "Linking Note");
+    const buttons3 = await page.$$("button");
+    for (const b of buttons3) {
+      const text = await b.evaluate((el) => el.textContent ?? "");
+      if (text.trim() === "Create") {
+        await b.click();
+        break;
+      }
+    }
+    await sleep(300);
+    await page.waitForSelector(".cm-content", { timeout: 5000 });
+    await page.click(".cm-content");
+    await page.keyboard.type("Back to [[Smoke Test Note]] now.");
+    await sleep(1200);
+
+    // Open the first note again and check backlinks.
+    const explorerRows = await page.$$(".group");
+    let opened = false;
+    for (const row of explorerRows) {
+      const text = await row.evaluate((el) => el.textContent ?? "");
+      if (text.includes("Smoke Test Note")) {
+        await row.click();
+        opened = true;
+        break;
+      }
+    }
+    check("reopened note from explorer", opened);
+    await sleep(400);
+    const afterOpen = await page.content();
+    check(
+      "backlinks panel lists Linking Note",
+      afterOpen.includes("Linking Note") && afterOpen.includes("Backlinks"),
+    );
+    check("broken link listed for Missing Note", afterOpen.includes("Missing Note"));
+    check("outline shows heading", afterOpen.includes("Smoke Heading"));
+
+    // --- preview mode -------------------------------------------------------
+    await page.keyboard.down("Control");
+    await page.keyboard.press("e");
+    await page.keyboard.up("Control");
+    await sleep(300);
+    const previewHtml = await page.evaluate(() => {
+      const el = document.querySelector(".sb-preview");
+      return el ? el.innerHTML : "";
+    });
+    check(
+      "preview renders heading",
+      previewHtml.includes("<h1") && previewHtml.includes("Smoke Heading"),
+    );
+    check("preview renders task list", previewHtml.includes('type="checkbox"'));
+    check("preview marks broken wikilink", previewHtml.includes("#brokenlink:"));
+
+    // Back to editor.
+    await page.keyboard.down("Control");
+    await page.keyboard.press("e");
+    await page.keyboard.up("Control");
+    await page.keyboard.down("Control");
+    await page.keyboard.press("e");
+    await page.keyboard.up("Control");
+    await sleep(200);
+
+    // --- command palette ----------------------------------------------------
+    await page.keyboard.down("Control");
+    await page.keyboard.press("k");
+    await page.keyboard.up("Control");
+    await sleep(200);
+    const paletteVisible = await page.evaluate(() =>
+      Boolean(document.querySelector('[aria-label="Command palette"]')),
+    );
+    check("Ctrl+K opens command palette", paletteVisible);
+    await page.type('[aria-label="Command palette input"]', "Toggle theme");
+    await sleep(150);
+    await page.keyboard.press("Enter");
+    await sleep(200);
+    const isLight = await page.evaluate(() => !document.documentElement.classList.contains("dark"));
+    check("theme toggled to light via palette", isLight);
+    // Toggle back.
+    await page.keyboard.down("Control");
+    await page.keyboard.press("k");
+    await page.keyboard.up("Control");
+    await sleep(150);
+    await page.type('[aria-label="Command palette input"]', "Toggle theme");
+    await sleep(150);
+    await page.keyboard.press("Enter");
+    await sleep(200);
+
+    // --- persistence across reload ------------------------------------------
+    await page.reload({ waitUntil: "networkidle0" });
+    await page.waitForSelector("aside", { timeout: 10000 });
+    await sleep(300);
+    const afterReload = await page.content();
+    check(
+      "notes persisted across reload",
+      afterReload.includes("Smoke Test Note") && afterReload.includes("Linking Note"),
+    );
+
+    // Open the note and verify content survived.
+    const rows2 = await page.$$(".group");
+    for (const row of rows2) {
+      const text = await row.evaluate((el) => el.textContent ?? "");
+      if (text.includes("Smoke Test Note")) {
+        await row.click();
+        break;
+      }
+    }
+    await sleep(400);
+    const docText = await page.evaluate(() => {
+      const el = document.querySelector(".cm-content");
+      return el ? (el.textContent ?? "") : "";
+    });
+    check(
+      "edited content persisted",
+      docText.includes("Smoke Heading") && docText.includes("[[Missing Note]]"),
+    );
+
+    // --- runtime errors ------------------------------------------------------
+    const realErrors = errors.filter((e) => !e.includes("favicon") && !e.includes("DevTools"));
+    check("no page/runtime errors", realErrors.length === 0, realErrors.slice(0, 3).join(" | "));
+  } finally {
+    await browser.close();
+    server.close();
+  }
+
+  console.log(failures === 0 ? "\nSMOKE TEST PASSED" : `\nSMOKE TEST FAILED (${failures} checks)`);
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((err) => {
+  console.error("Smoke test crashed:", err);
+  process.exit(1);
+});

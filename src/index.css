@@ -1,0 +1,263 @@
+/**
+ * Application-wide design tokens.
+ *
+ * Colors are defined as CSS variables so the CodeMirror editor, preview and
+ * chrome all share one palette. Dark mode toggles the `dark` class on <html>.
+ */
+
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --sb-accent: #7c6cf0;
+  --sb-accent-soft: #7c6cf026;
+  --sb-bg: #f7f7f9;
+  --sb-bg-panel: #ffffff;
+  --sb-bg-hover: #0000000d;
+  --sb-bg-active: #00000014;
+  --sb-text: #1c1c24;
+  --sb-text-muted: #6b6b78;
+  --sb-border: #e4e4ec;
+  --sb-danger: #d64550;
+  --sb-success: #3d9a5f;
+  --sb-warning: #c07d2a;
+}
+
+.dark {
+  --sb-accent: #9d8cff;
+  --sb-accent-soft: #9d8cff2e;
+  --sb-bg: #17171f;
+  --sb-bg-panel: #1e1e28;
+  --sb-bg-hover: #ffffff0f;
+  --sb-bg-active: #ffffff1a;
+  --sb-text: #e8e8f0;
+  --sb-text-muted: #9a9aac;
+  --sb-border: #2e2e3a;
+  --sb-danger: #e05e68;
+  --sb-success: #4cb876;
+  --sb-warning: #d99a45;
+}
+
+@theme inline {
+  --color-sb-bg: var(--sb-bg);
+  --color-sb-panel: var(--sb-bg-panel);
+  --color-sb-hover: var(--sb-bg-hover);
+  --color-sb-active: var(--sb-bg-active);
+  --color-sb-text: var(--sb-text);
+  --color-sb-muted: var(--sb-text-muted);
+  --color-sb-border: var(--sb-border);
+  --color-sb-accent: var(--sb-accent);
+  --color-sb-accent-soft: var(--sb-accent-soft);
+  --color-sb-danger: var(--sb-danger);
+  --color-sb-success: var(--sb-success);
+  --color-sb-warning: var(--sb-warning);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--sb-bg);
+  color: var(--sb-text);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  font-size: 14px;
+  overflow: hidden;
+}
+
+/* Thin scrollbars that match the theme. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-border) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--sb-border);
+  border-radius: 4px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ---------------------------------------------------------------- editor */
+
+.cm-editor {
+  height: 100%;
+  background: transparent;
+  font-size: 14px;
+}
+
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+.cm-editor .cm-content {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  line-height: 1.6;
+  padding: 12px 0;
+}
+
+.cm-editor .cm-gutters {
+  background: transparent;
+  color: var(--sb-text-muted);
+  border: none;
+}
+
+/* ------------------------------------------------------------ markdown preview */
+
+.sb-preview {
+  line-height: 1.7;
+  word-break: break-word;
+}
+
+.sb-preview h1,
+.sb-preview h2,
+.sb-preview h3,
+.sb-preview h4,
+.sb-preview h5,
+.sb-preview h6 {
+  font-weight: 650;
+  margin: 1.2em 0 0.5em;
+  line-height: 1.3;
+}
+
+.sb-preview h1 {
+  font-size: 1.7em;
+}
+.sb-preview h2 {
+  font-size: 1.4em;
+}
+.sb-preview h3 {
+  font-size: 1.2em;
+}
+.sb-preview h4 {
+  font-size: 1.05em;
+}
+
+.sb-preview h1:first-child,
+.sb-preview h2:first-child,
+.sb-preview p:first-child {
+  margin-top: 0;
+}
+
+.sb-preview p {
+  margin: 0.6em 0;
+}
+
+.sb-preview a {
+  color: var(--sb-accent);
+  text-decoration: none;
+}
+
+.sb-preview a:hover {
+  text-decoration: underline;
+}
+
+.sb-preview a[href^="#brokenlink:"] {
+  color: var(--sb-danger);
+  text-decoration: underline dotted;
+}
+
+.sb-preview a[href^="#embedlink:"] {
+  color: var(--sb-text-muted);
+  font-size: 0.92em;
+}
+
+.sb-preview code {
+  background: var(--sb-bg-hover);
+  border-radius: 4px;
+  padding: 0.15em 0.35em;
+  font-size: 0.9em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.sb-preview pre {
+  background: var(--sb-bg-hover);
+  border: 1px solid var(--sb-border);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.sb-preview pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.sb-preview blockquote {
+  border-left: 3px solid var(--sb-accent);
+  margin: 0.8em 0;
+  padding: 0.2em 0 0.2em 1em;
+  color: var(--sb-text-muted);
+}
+
+.sb-preview table {
+  border-collapse: collapse;
+  margin: 0.8em 0;
+}
+
+.sb-preview th,
+.sb-preview td {
+  border: 1px solid var(--sb-border);
+  padding: 6px 10px;
+}
+
+.sb-preview th {
+  background: var(--sb-bg-hover);
+}
+
+.sb-preview ul,
+.sb-preview ol {
+  padding-left: 1.5em;
+  margin: 0.5em 0;
+}
+
+.sb-preview li {
+  margin: 0.2em 0;
+}
+
+.sb-preview hr {
+  border: none;
+  border-top: 1px solid var(--sb-border);
+  margin: 1.5em 0;
+}
+
+.sb-preview img {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.sb-preview .sb-embed {
+  border: 1px solid var(--sb-border);
+  border-left: 3px solid var(--sb-accent);
+  border-radius: 8px;
+  padding: 8px 14px;
+  margin: 0.8em 0;
+  background: var(--sb-bg-panel);
+}
+
+.sb-preview .sb-embed-label {
+  font-size: 0.8em;
+  color: var(--sb-text-muted);
+  margin-bottom: 4px;
+}
+
+/* checkbox lists (GFM) */
+.sb-preview li input[type="checkbox"] {
+  margin-right: 0.4em;
+}

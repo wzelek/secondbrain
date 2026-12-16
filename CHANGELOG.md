@@ -1,0 +1,46 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-16
+
+### Added
+
+- Project foundation: Vite + React 19 + TypeScript (strict) + Tailwind CSS v4 +
+  Zustand + Vitest + ESLint/Prettier; single self-contained web build.
+- Domain core (`src/core/`) with full unit-test coverage:
+  - Wikilink/embed parser (`[[Note]]`, `[[Note|Alias]]`, `[[Note#Heading]]`,
+    `![[embed]]`; code-aware scanning).
+  - Obsidian-style link resolution (exact path → folder-relative → basename →
+    shortest path) with backlink, broken-link and tag indexes.
+  - Vault service: load/create/write/delete/rename/move notes and folders,
+    collision-safe naming, rename propagation through wikilinks, incremental
+    re-indexing, change events.
+  - Full-text search index (terms, phrases, `tag:`/`file:` filters, prefix
+    matching, snippets).
+  - YAML frontmatter subset parser/serializer with typed properties.
+  - File-tree helpers, word/char statistics, outline extraction.
+- Storage layer: `VaultAdapter` contract with IndexedDB implementation (web)
+  and in-memory implementation (tests).
+- UI shell: resizable sidebars, tabbed workspace, status bar, dark/light
+  themes (persisted), command palette / quick switcher (`Ctrl+K`).
+- File explorer with create/rename/delete (notes and folders), inline rename,
+  confirmations, collision handling.
+- CodeMirror 6 editor: markdown syntax highlighting, wikilink autocompletion,
+  debounced autosave with flush on `Ctrl+S`, live stats.
+- Preview/reading modes with sanitized HTML rendering, wikilink click
+  handling (open or create), block transclusion with depth limit and cycle
+  guard, GFM support.
+- Right sidebar: backlinks (with link context), outline, properties,
+  broken-links list.
+- Left sidebar: vault header, full-text search panel.
+- Keyboard shortcuts: `Ctrl+K` palette, `Ctrl+E` view mode cycle,
+  `Ctrl+B`/`Ctrl+Shift+B` sidebars, `Ctrl+F` search, `Ctrl+S` save.
+- Tests: 146 unit tests (vitest) + headless-Chrome E2E smoke test
+  (`scripts/smoke-test.mjs`).
+- CI/CD: GitHub Actions workflows for lint/test/build and GitHub Pages
+  deployment.
+- Documentation: README, architecture docs, this changelog, TODO plan.
