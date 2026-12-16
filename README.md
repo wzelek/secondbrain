@@ -46,16 +46,16 @@ npm run dev        # dev server (vite)
 
 ### Scripts
 
-| Command                       | Purpose                                                          |
-| ----------------------------- | ---------------------------------------------------------------- |
-| `npm run dev`                 | Vite dev server                                                  |
-| `npm run build`               | Typecheck + production build → `dist/`                           |
-| `npm run preview`             | Serve the production build locally                               |
-| `npm test`                    | Unit tests (vitest)                                              |
-| `npm run lint`                | ESLint                                                           |
-| `npm run format`              | Prettier write                                                   |
-| `npm run typecheck`           | `tsc --noEmit`                                                   |
-| `node scripts/smoke-test.mjs` | E2E smoke test (needs `npm run build` first and a Chrome binary) |
+| Command             | Purpose                                                          |
+| ------------------- | ---------------------------------------------------------------- |
+| `npm run dev`       | Vite dev server                                                  |
+| `npm run build`     | Typecheck + production build → `dist/`                           |
+| `npm run preview`   | Serve the production build locally                               |
+| `npm test`          | Unit tests (vitest)                                              |
+| `npm run lint`      | ESLint                                                           |
+| `npm run format`    | Prettier write                                                   |
+| `npm run typecheck` | `tsc --noEmit`                                                   |
+| `npm run test:e2e`  | E2E smoke test (needs `npm run build`; Chrome via `CHROME_PATH`) |
 
 ## Architecture
 
@@ -71,7 +71,10 @@ Four layers, strictly separated (details in [docs/ARCHITECTURE.md](./docs/ARCHIT
 ## Deployment
 
 The web build is published to GitHub Pages via GitHub Actions (`.github/workflows/`).
-The Tauri desktop shell is a later milestone; the adapter layer is designed for it.
+**Setup note:** the Pages site must have its source set to "GitHub Actions"
+(Repository → Settings → Pages → Build and deployment → Source). Once enabled, every
+push to `main` deploys automatically. The Tauri desktop shell is a later milestone;
+the adapter layer is designed for it.
 
 ## License
 
