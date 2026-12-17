@@ -17,8 +17,8 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 | **Live app**   | https://wzelek.github.io/secondbrain/ (GitHub Pages, auto-deploy from `main`)                                               |
 | **Repo**       | `github.com/wzelek/secondbrain`, branch `main`, head `fe19035` + sync/Android commit                                        |
 | **Version**    | 0.1.0 released; milestones 2–3, Google Drive sync and Android app in `[Unreleased]`                                         |
-| **Unit tests** | 283 passing (16 files, vitest, node env)                                                                                    |
-| **E2E**        | 38 desktop checks (`smoke-test.mjs`) + 24 mobile (`mobile-test.mjs`) + 26 sync checks (`sync-test.mjs`) — all green locally |
+| **Unit tests** | 286 passing (16 files, vitest, node env)                                                                                    |
+| **E2E**        | 42 desktop checks (`smoke-test.mjs`) + 28 mobile (`mobile-test.mjs`) + 26 sync checks (`sync-test.mjs`) — all green locally |
 | **CI/CD**      | GitHub Actions: CI (lint+typecheck+test), Pages deploy (build+3 E2E suites+deploy), Android APK (debug APK artifact)        |
 | **Android**    | Capacitor 7 project in `android/` (PKCE Google sign-in via system browser, deep link, branded icon/splash), APK in CI       |
 | **Code**       | 55 TS/TSX files, ~11k lines; strict TypeScript, ESLint clean, Prettier                                                      |
@@ -219,12 +219,17 @@ Work top-to-bottom; keep tests green and commit per task with conventional messa
 
 ### Milestone 3 (finish) — Knowledge graph polish
 
-- [ ] **Graph filters by tag & folder**
-  - Where: `filterGraphData` in `src/core/graph.ts` (add `folders?: string[]`,
-    match node id prefixes); controls in `src/ui/GraphModal.tsx` (tag multi-select
-    built from `vault.linkIndexData.tags`, folder dropdown from `vault.folders()`).
-  - Acceptance: unit tests for the new filter dimensions; E2E: filtering by a tag
-    shows only tagged notes; no overflow in the modal header on 390px.
+- [x] **Graph filters by tag & folder** — done 2026-12-17
+  - `filterGraphData` in `src/core/graph.ts`: new `folders?: string[]` dimension
+    (prefix match incl. subfolders; empty/trailing-slash entries ignored); the existing
+    `tags` dimension is now exposed in the UI.
+  - `src/ui/GraphModal.tsx`: tag multi-select (checklist built from
+    `vault.linkIndexData.tags` with per-tag note counts, prefix-aware `#parent`
+    matching), folder dropdown from `vault.folders()`, "Clear (n)" button, Escape closes
+    the tag panel before the modal.
+  - Acceptance met: 3 new unit tests (folder prefix match, multi-folder + empty-entry
+    handling, combination with search/tags/hide-orphans); E2E: smoke suite verifies
+    tag filtering + clear-filters, mobile suite verifies the header fits a 390px viewport.
 - [ ] **Local graph mode** (ego graph of the active note)
   - Where: `GraphModal` toggle "Global / Local"; local = BFS depth 2 around
     `activeTab` over the link index (add `localGraphData(path, depth)` to

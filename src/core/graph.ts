@@ -82,6 +82,12 @@ export interface GraphFilter {
   hideOrphans?: boolean;
   /** When set, only nodes carrying one of these tags are kept. */
   tags?: readonly string[];
+  /**
+   * When set (non-empty), only nodes inside one of these folders are kept.
+   * Matching is prefix-based: a note in "folder/sub" matches the "folder"
+   * filter. Root-level notes match no folder.
+   */
+  folders?: readonly string[];
 }
 
 /**
@@ -91,6 +97,7 @@ export interface GraphFilter {
 export function filterGraphData(data: GraphData, filter: GraphFilter): GraphData {
   const search = (filter.search ?? "").trim().toLowerCase();
   const tags = filter.tags?.map((t) => t.toLowerCase());
+  const folders = filter.folders?.filter((f) => f.length > 0).map((f) => f.replace(/\/+$/, ""));
   const keep = new Set<string>();
   for (const node of data.nodes) {
     if (filter.hideOrphans && node.orphan) continue;
@@ -98,6 +105,10 @@ export function filterGraphData(data: GraphData, filter: GraphFilter): GraphData
     if (tags && tags.length > 0) {
       const nodeTags = node.tags.map((t) => t.toLowerCase());
       if (!tags.some((t) => nodeTags.some((nt) => nt === t || nt.startsWith(`${t}/`)))) continue;
+    }
+    if (folders && folders.length > 0) {
+      const inFolder = folders.some((f) => node.id === f || node.id.startsWith(`${f}/`));
+      if (!inFolder) continue;
     }
     keep.add(node.id);
   }

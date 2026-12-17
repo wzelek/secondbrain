@@ -561,6 +561,40 @@ async function main() {
         () => document.querySelector('[aria-label="Knowledge graph"]')?.textContent ?? "",
       );
       check("graph shows note/link counts", /\d+ notes · \d+ links/.test(graphText));
+      const initialCount = /(\d+) notes/.exec(graphText)?.[1] ?? null;
+
+      // --- tag filter: only the tagged note should remain ────────────────
+      const tagButton = await page.$('[aria-label="Filter graph by tag"]');
+      check("graph tag filter button exists", tagButton !== null);
+      if (tagButton) {
+        await tagButton.click();
+        await sleep(200);
+        const tagCheckbox = await page.$('[data-tag-filter="smoketag"]');
+        check("graph lists the #smoketag tag", tagCheckbox !== null);
+        if (tagCheckbox) {
+          await tagCheckbox.click();
+          await sleep(300);
+          const filteredText = await page.evaluate(
+            () => document.querySelector('[aria-label="Knowledge graph"]')?.textContent ?? "",
+          );
+          check("graph filters by tag (1 note)", /1 notes/.test(filteredText));
+          const clearBtn = await page.$('button[title="Clear all filters"]');
+          check("graph clear-filters button appears", clearBtn !== null);
+          if (clearBtn) {
+            await clearBtn.click();
+            await sleep(300);
+            const clearedText = await page.evaluate(
+              () => document.querySelector('[aria-label="Knowledge graph"]')?.textContent ?? "",
+            );
+            check(
+              "graph clears filters",
+              initialCount === null || new RegExp(`${initialCount} notes`).test(clearedText),
+            );
+          }
+        }
+      }
+      // Escape closes the tag panel if it is still open; the second closes the modal.
+      await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
       await sleep(250);
       check(

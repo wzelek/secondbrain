@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added (knowledge graph filters)
+
+- **Graph filters by tag & folder**: the knowledge graph modal gains a tag multi-select
+  (checklist of every vault tag with note counts, prefix-aware `#parent` matching) and a
+  folder dropdown (single-select, includes nested subfolders), alongside the existing
+  search box and hide-orphans toggle. A "Clear (n)" button resets all active filters.
+  `filterGraphData` in `src/core/graph.ts` gained a `folders` dimension (prefix match,
+  empty/trailing-slash entries ignored); the tag filter was already wired through the
+  engine but previously had no UI. 3 new unit tests; E2E covers tag filtering, the
+  clear-filters action, and header overflow on a 390px phone viewport.
+
 ### Added (Google Drive sync + Android app)
 
 - **Sync engine** (`src/sync/engine.ts`): provider-independent 3-way sync over the

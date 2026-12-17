@@ -129,4 +129,54 @@ describe("filterGraphData", () => {
     filterGraphData(data, { hideOrphans: true });
     expect(data).toEqual(snapshot);
   });
+
+  it("filters by folder (prefix match, includes subfolders)", () => {
+    const foldered: GraphData = {
+      nodes: [
+        { id: "proj/a.md", label: "A", degree: 1, tags: [], orphan: false },
+        { id: "proj/sub/b.md", label: "B", degree: 1, tags: [], orphan: false },
+        { id: "notes/c.md", label: "C", degree: 1, tags: [], orphan: false },
+        { id: "root.md", label: "Root", degree: 1, tags: [], orphan: false },
+      ],
+      edges: [
+        { id: "e0", source: "proj/a.md", target: "proj/sub/b.md" },
+        { id: "e1", source: "proj/a.md", target: "notes/c.md" },
+      ],
+    };
+    const f = filterGraphData(foldered, { folders: ["proj"] });
+    expect(f.nodes.map((n) => n.id).sort()).toEqual(["proj/a.md", "proj/sub/b.md"]);
+    // Edge e1 (proj/a.md → notes/c.md) dropped since notes/c.md is filtered out.
+    expect(f.edges.map((e) => e.id)).toEqual(["e0"]);
+  });
+
+  it("matches several folders and ignores empty/trailing-slash folder entries", () => {
+    const foldered: GraphData = {
+      nodes: [
+        { id: "proj/a.md", label: "A", degree: 0, tags: [], orphan: true },
+        { id: "notes/c.md", label: "C", degree: 0, tags: [], orphan: true },
+        { id: "root.md", label: "Root", degree: 0, tags: [], orphan: true },
+      ],
+      edges: [],
+    };
+    const f = filterGraphData(foldered, { folders: ["proj/", "", "notes"] });
+    expect(f.nodes.map((n) => n.id).sort()).toEqual(["notes/c.md", "proj/a.md"]);
+  });
+
+  it("combines folders with search, tags and hideOrphans", () => {
+    const foldered: GraphData = {
+      nodes: [
+        { id: "proj/a.md", label: "Alpha", degree: 1, tags: ["tag1"], orphan: false },
+        { id: "proj/b.md", label: "Beta", degree: 0, tags: ["tag2"], orphan: true },
+        { id: "notes/c.md", label: "Alpha2", degree: 1, tags: ["tag1"], orphan: false },
+      ],
+      edges: [],
+    };
+    const f = filterGraphData(foldered, {
+      folders: ["proj"],
+      search: "alpha",
+      tags: ["tag1"],
+      hideOrphans: true,
+    });
+    expect(f.nodes.map((n) => n.id)).toEqual(["proj/a.md"]);
+  });
 });

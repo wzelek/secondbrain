@@ -150,7 +150,11 @@ async function main() {
     check("mobile top bar renders", true);
 
     const asideCount = await page.evaluate(() => document.querySelectorAll("aside").length);
-    check("sidebars are drawers (not columns) on mobile", asideCount === 0, `aside count: ${asideCount}`);
+    check(
+      "sidebars are drawers (not columns) on mobile",
+      asideCount === 0,
+      `aside count: ${asideCount}`,
+    );
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -160,7 +164,10 @@ async function main() {
     // --- create a note via the top bar (+) -----------------------------------
     check("top bar + button tapped", await tapByLabel(page, "New note"));
     await sleep(400);
-    check("editor opens for the new note", await page.evaluate(() => Boolean(document.querySelector(".cm-content"))));
+    check(
+      "editor opens for the new note",
+      await page.evaluate(() => Boolean(document.querySelector(".cm-content"))),
+    );
 
     // --- type + autosave ------------------------------------------------------
     const cm = await page.$(".cm-content");
@@ -169,13 +176,18 @@ async function main() {
     await sleep(1200);
     check(
       "autosave reports Saved",
-      (await page.evaluate(() => document.querySelector("footer")?.textContent ?? "")).includes("Saved"),
+      (await page.evaluate(() => document.querySelector("footer")?.textContent ?? "")).includes(
+        "Saved",
+      ),
     );
 
     // --- left drawer: create another note, drawer auto-closes -----------------
     check("explorer drawer opens", await tapByLabel(page, "Open file explorer"));
     await sleep(300);
-    check("drawer sidebar visible", await page.evaluate(() => Boolean(document.querySelector("aside"))));
+    check(
+      "drawer sidebar visible",
+      await page.evaluate(() => Boolean(document.querySelector("aside"))),
+    );
     check("drawer 'New note' tapped", await tapByText(page, "New note", "aside"));
     await page.waitForSelector("#sb-prompt-input", { timeout: 5000 });
     await page.evaluate(() => {
@@ -200,7 +212,10 @@ async function main() {
     // --- switch back via the drawer (tap a different note) --------------------
     check("explorer drawer reopens", await tapByLabel(page, "Open file explorer"));
     await sleep(300);
-    check("drawer sidebar visible again", await page.evaluate(() => Boolean(document.querySelector("aside"))));
+    check(
+      "drawer sidebar visible again",
+      await page.evaluate(() => Boolean(document.querySelector("aside"))),
+    );
     check("tapped the first note's row", await tapByText(page, "Untitled note", "aside"));
     await sleep(400);
     check(
@@ -233,6 +248,30 @@ async function main() {
     await page.keyboard.press("Escape");
     await sleep(200);
 
+    // --- graph modal fits the phone viewport ──────────────────────────────────
+    check("explorer drawer reopens for graph", await tapByLabel(page, "Open file explorer"));
+    await sleep(300);
+    check("graph button tapped", await tapByLabel(page, "Open knowledge graph"));
+    await sleep(1000); // lazy chunk + layout
+    const graphFits = await page.evaluate(() => {
+      const el = document.querySelector('[aria-label="Knowledge graph"]');
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      return r.left >= -1 && r.right <= window.innerWidth + 1;
+    });
+    check("graph modal fits the viewport", graphFits);
+    const headerFits = await page.evaluate(() => {
+      const el = document.querySelector('[aria-label="Knowledge graph"]');
+      if (!el) return false;
+      const header = el.firstElementChild;
+      return Boolean(header) && header.scrollWidth <= window.innerWidth + 1;
+    });
+    check("graph modal header does not overflow", headerFits);
+    await page.keyboard.press("Escape");
+    await sleep(300);
+    check("explorer drawer closes after graph", await tapByLabel(page, "Open file explorer"));
+    await sleep(300);
+
     // --- overflow re-check after interactions ----------------------------------
     const overflow2 = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -252,16 +291,16 @@ async function main() {
     });
     check("status bar survives safe-area inset (no clipping)", safeAreaOk);
 
-    const realErrors = errors.filter(
-      (e) => !e.includes("favicon") && !e.includes("DevTools"),
-    );
+    const realErrors = errors.filter((e) => !e.includes("favicon") && !e.includes("DevTools"));
     check("no page/runtime errors", realErrors.length === 0, realErrors.slice(0, 3).join(" | "));
   } finally {
     await browser.close();
     server?.server.close();
   }
 
-  console.log(failures === 0 ? "\nMOBILE TEST PASSED" : `\nMOBILE TEST FAILED (${failures} checks)`);
+  console.log(
+    failures === 0 ? "\nMOBILE TEST PASSED" : `\nMOBILE TEST FAILED (${failures} checks)`,
+  );
   process.exit(failures === 0 ? 0 : 1);
 }
 
