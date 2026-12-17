@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SecondBrain — Google sign-in</title>
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #17171f;
+        color: #e8e8f0;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      .card {
+        max-width: 420px;
+        padding: 24px;
+        border-radius: 12px;
+        background: #1e1e28;
+        border: 1px solid #30303c;
+        text-align: center;
+      }
+      a.button {
+        display: inline-block;
+        margin-top: 16px;
+        padding: 10px 18px;
+        border-radius: 8px;
+        background: #7c6cf0;
+        color: white;
+        text-decoration: none;
+        font-weight: 600;
+      }
+      code {
+        word-break: break-all;
+        font-size: 12px;
+        color: #b9b9c8;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1 style="font-size: 18px; margin: 0 0 8px">SecondBrain — Google sign-in</h1>
+      <p id="message" style="font-size: 14px; color: #b9b9c8; margin: 0">
+        Returning to the SecondBrain Android app…
+      </p>
+      <a id="manual" class="button" href="#">Open SecondBrain</a>
+    </div>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var target = "com.wzelek.secondbrain://oauth2redirect";
+        if (window.location.search) target += window.location.search;
+        var error = params.get("error");
+        if (error) {
+          document.getElementById("message").textContent =
+            "Google sign-in was not completed (" + error + "). You can close this tab and try again.";
+          document.getElementById("manual").style.display = "none";
+          return;
+        }
+        var link = document.getElementById("manual");
+        link.href = target;
+        // Automatically hand the authorization code back to the Android app.
+        window.location.replace(target);
+      })();
+    </script>
+  </body>
+</html>

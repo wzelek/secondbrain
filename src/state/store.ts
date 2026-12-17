@@ -48,6 +48,8 @@ interface AppState extends PersistedSlice {
 
   /** Whether the full-screen knowledge graph is open. */
   graphOpen: boolean;
+  /** Whether the settings modal (including Google Drive sync) is open. */
+  settingsOpen: boolean;
 
   editorStatus: EditorStatus;
 
@@ -60,6 +62,8 @@ interface AppState extends PersistedSlice {
 
   openGraph(): void;
   closeGraph(): void;
+  openSettings(): void;
+  closeSettings(): void;
 
   setTheme(theme: Theme): void;
   toggleTheme(): void;
@@ -98,6 +102,7 @@ export const useAppStore = create<AppState>()(
       activeTab: null,
       vaultVersion: 0,
       graphOpen: false,
+      settingsOpen: false,
       editorStatus: initialStatus,
 
       initVault: async (vault) => {
@@ -108,9 +113,13 @@ export const useAppStore = create<AppState>()(
           set({ loadError: error instanceof Error ? error.message : String(error) });
           return;
         }
-        // Re-render on vault changes.
+        // Re-render on vault changes (including reloads after remote sync).
         vault.subscribe((event) => {
-          if (event.type === "note-changed" || event.type === "notes-changed") {
+          if (
+            event.type === "note-changed" ||
+            event.type === "notes-changed" ||
+            event.type === "loaded"
+          ) {
             set((state) => ({ vaultVersion: state.vaultVersion + 1 }));
           }
         });
@@ -148,6 +157,8 @@ export const useAppStore = create<AppState>()(
 
       openGraph: () => set({ graphOpen: true }),
       closeGraph: () => set({ graphOpen: false }),
+      openSettings: () => set({ settingsOpen: true }),
+      closeSettings: () => set({ settingsOpen: false }),
 
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),

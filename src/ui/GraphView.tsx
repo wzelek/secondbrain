@@ -7,9 +7,15 @@
  */
 
 import { useEffect, useRef } from "react";
-import cytoscape, { type Core } from "cytoscape";
+import cytoscape, { type Core, type EdgeSingular, type NodeSingular } from "cytoscape";
 import type { GraphData } from "../core/graph.js";
 import type { Theme } from "../state/store.js";
+import {
+  buildSprings,
+  stepPhysics,
+  type PhysicsParticle,
+  type PhysicsSpring,
+} from "./graphPhysics.js";
 
 interface GraphViewProps {
   data: GraphData;
@@ -89,9 +95,190 @@ function buildStyle(p: Palette): StyleRule[] {
   ];
 }
 
+interface DragPhysicsController {
+  /** Stops any running simulation (call before removing elements). */
+  reset(): void;
+  destroy(): void;
+}
+
+/**
+ * Attaches spring-damper drag physics: the dragged node is pinned to the
+ * pointer (cytoscape moves it) while its local neighbourhood (two hops,
+ * capped for large hubs) follows smoothly via the physics loop, then settles
+ * after release.
+ */
+function attachDragPhysics(cy: Core): DragPhysicsController {
+  let activeId: string | null = null;
+  let pinnedId: string | null = null;
+  let raf = 0;
+  let lastTs = 0;
+  let settleUntil = 0;
+  let particles = new Map<string, PhysicsParticle>();
+  let springs: PhysicsSpring[] = [];
+
+  const stopLoop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    lastTs = 0;
+  };
+
+  const reset = () => {
+    stopLoop();
+    activeId = null;
+    pinnedId = null;
+    settleUntil = 0;
+    particles = new Map();
+    springs = [];
+  };
+
+  const collectLocalIds = (root: NodeSingular): Set<string> => {
+    const direct = new Set<string>([root.id()]);
+    for (const n of root.neighborhood().nodes()) direct.add(n.id());
+
+    const local = new Set<string>(direct);
+    let frontier = [...direct];
+    for (let depth = 0; depth < 2; depth++) {
+      const next: string[] = [];
+      for (const id of frontier) {
+        for (const neighbor of cy.getElementById(id).neighborhood().nodes()) {
+          const nid = neighbor.id();
+          if (!local.has(nid)) {
+            local.add(nid);
+            next.push(nid);
+          }
+        }
+      }
+      frontier = next;
+    }
+    // Avoid running full-graph physics on dense hub nodes.
+    return local.size > 150 ? direct : local;
+  };
+
+  const beginInteraction = (root: NodeSingular) => {
+    reset();
+    activeId = root.id();
+    pinnedId = activeId;
+    const ids = collectLocalIds(root);
+    const positions = new Map<string, { x: number; y: number }>();
+    for (const id of ids) {
+      const node = cy.getElementById(id);
+      if (node.empty()) continue;
+      const pos = node.position();
+      positions.set(id, { x: pos.x, y: pos.y });
+      particles.set(id, {
+        x: pos.x,
+        y: pos.y,
+        vx: 0,
+        vy: 0,
+        pinned: id === pinnedId,
+      });
+    }
+    const edges = cy
+      .edges()
+      .toArray()
+      .map((e) => e as EdgeSingular)
+      .filter((e) => ids.has(e.source().id()) && ids.has(e.target().id()))
+      .map((e) => ({ id: e.id(), source: e.source().id(), target: e.target().id() }));
+    springs = buildSprings(positions, edges);
+  };
+
+  const tick = (now: number) => {
+    raf = 0;
+    if (activeId === null || cy.getElementById(activeId).empty()) {
+      reset();
+      return;
+    }
+    const dt = lastTs ? Math.min(0.033, (now - lastTs) / 1000) : 1 / 60;
+    lastTs = now;
+
+    // Read the pointer-driven position of the dragged node each frame.
+    if (pinnedId !== null) {
+      const dragged = cy.getElementById(pinnedId);
+      const p = particles.get(pinnedId);
+      if (!dragged.empty() && p) {
+        const pos = dragged.position();
+        p.x = pos.x;
+        p.y = pos.y;
+      }
+    }
+
+    const peak = stepPhysics(particles, springs, dt);
+
+    cy.batch(() => {
+      for (const [id, p] of particles) {
+        if (id === pinnedId) continue;
+        const node = cy.getElementById(id);
+        if (!node.empty()) node.position({ x: p.x, y: p.y });
+      }
+    });
+
+    if (pinnedId !== null) {
+      raf = requestAnimationFrame(tick);
+    } else if (now < settleUntil && peak > 1) {
+      raf = requestAnimationFrame(tick);
+    } else {
+      reset();
+      lastTs = 0;
+    }
+  };
+
+  const startLoop = () => {
+    if (raf || activeId === null) return;
+    lastTs = 0;
+    raf = requestAnimationFrame(tick);
+  };
+
+  const onGrab = (evt: cytoscape.EventObject) => {
+    beginInteraction(evt.target as NodeSingular);
+    startLoop();
+  };
+
+  const onDrag = (evt: cytoscape.EventObject) => {
+    const node = evt.target as NodeSingular;
+    if (activeId !== node.id()) beginInteraction(node);
+    const p = particles.get(node.id());
+    if (p) {
+      const pos = node.position();
+      p.x = pos.x;
+      p.y = pos.y;
+    }
+    startLoop();
+  };
+
+  const onFree = (evt: cytoscape.EventObject) => {
+    const node = evt.target as NodeSingular;
+    if (activeId !== node.id()) return;
+    const p = particles.get(node.id());
+    if (p) {
+      p.pinned = false;
+      const pos = node.position();
+      p.x = pos.x;
+      p.y = pos.y;
+    }
+    pinnedId = null;
+    settleUntil = performance.now() + 900;
+    startLoop();
+  };
+
+  cy.on("grab", "node", onGrab);
+  cy.on("drag", "node", onDrag);
+  cy.on("free", "node", onFree);
+
+  return {
+    reset,
+    destroy: () => {
+      reset();
+      cy.removeListener("grab", "node", onGrab);
+      cy.removeListener("drag", "node", onDrag);
+      cy.removeListener("free", "node", onFree);
+    },
+  };
+}
+
 export default function GraphView({ data, theme, highlightId, onOpenNode }: GraphViewProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
+  const physicsRef = useRef<DragPhysicsController | null>(null);
   const openRef = useRef(onOpenNode);
   openRef.current = onOpenNode;
 
@@ -110,8 +297,12 @@ export default function GraphView({ data, theme, highlightId, onOpenNode }: Grap
     cy.on("tap", "node", (evt) => {
       openRef.current(evt.target.id());
     });
+    const physics = attachDragPhysics(cy);
+    physicsRef.current = physics;
     cyRef.current = cy;
     return () => {
+      physics.destroy();
+      physicsRef.current = null;
       cy.destroy();
       cyRef.current = null;
     };
@@ -121,6 +312,7 @@ export default function GraphView({ data, theme, highlightId, onOpenNode }: Grap
   useEffect(() => {
     const cy = cyRef.current;
     if (!cy) return;
+    physicsRef.current?.reset();
     cy.elements().remove();
     cy.add([
       ...data.nodes.map((n) => ({

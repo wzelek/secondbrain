@@ -111,14 +111,49 @@ codebase is web-first with a platform seam at `VaultAdapter`:
   `VaultAdapter`, optional SQLite FTS5 search adapter behind the same index
   facade. Core and UI are shared unchanged.
 
+## Synchronization (`src/sync/`)
+
+Sync is an optional layer on top of the local vault — it never replaces IndexedDB as
+the working copy:
+
+```
+src/sync/types.ts       SyncProvider contract + persisted SyncState/Journal types
+src/sync/engine.ts      3-way merge engine (local snapshot, remote snapshot, base state)
+src/sync/googleDrive.ts Google Drive REST provider + in-memory token manager
+src/sync/oauth.ts       web GIS token client + native Authorization Code/PKCE flow
+src/state/syncStore.ts  orchestration, auto-sync scheduling, settings state
+```
+
+- **Base state** (`sync-state` adapter meta) records the last synced SHA-256 hash and
+  remote id per path. Each sync reads, hashes and compares local files, remote files and
+  base entries: one-sided changes upload/download, deletions propagate, edits racing a
+  deletion resurrect the edited copy, and both-sides edits create a conflict copy
+  (remote version saved as `Note (conflict <UTC timestamp>).md` locally and remotely,
+  local version stays the main file). A capped journal feeds the settings UI.
+- **Google Drive** uses the private `appDataFolder` (`drive.appdata` scope). Files are
+  flat and keyed by `appProperties.sbPath` + `appProperties.sha256`, so names and Drive
+  timestamps are not authoritative. Uploads use `multipart/related` (POST new / PATCH
+  existing); 401 responses trigger one forced token refresh.
+- **OAuth**: browsers use Google Identity Services (`initTokenClient`, implicit token).
+  The Capacitor Android build uses the system browser with PKCE S256 and returns through
+  the deployed `oauth-callback.html` page to the `com.wzelek.secondbrain://` scheme.
+  Access tokens live in memory (sessionStorage only for reload continuity); no client
+  secret is shipped.
+- **Android shell**: Capacitor wraps the same `dist/` build (`capacitor.config.ts`,
+  `android/`); the web layer detects the native platform to pick the PKCE flow.
+
 ## Testing strategy
 
 - **Unit (vitest, node env)**: every core module, including parser edge cases
   (code fences, escapes, CRLF), resolution rules, rename propagation, folder
   moves with collision pre-checks, search operators, and the full markdown
   rendering pipeline (sanitize, transclusion, cycles).
-- **E2E (scripts/smoke-test.mjs)**: headless Chrome against the production
-  build — boots the real app, drives real UI interactions, asserts on rendered
-  DOM and persistence across reload.
+- **E2E (scripts/smoke-test.mjs, mobile-test.mjs, sync-test.mjs)**: headless Chrome
+  against the production build — boots the real app, drives real UI interactions,
+  asserts on rendered DOM and persistence across reload. The sync suite intercepts
+  Google OAuth/Drive requests and runs them against an in-memory fake Drive, so the
+  full connect → upload → download → conflict → disconnect flow is tested without
+  credentials.
 - CI runs lint + typecheck + unit tests on every push/PR; Pages deploys the
-  production build from `main`.
+  production build from `main` after desktop, mobile and sync E2E suites; the Android
+  workflow builds a debug APK.

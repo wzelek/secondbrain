@@ -4,12 +4,14 @@ import App from "./App.js";
 import { IndexedDbAdapter } from "./storage/indexeddb.js";
 import { VaultService } from "./core/vault.js";
 import { useAppStore } from "./state/store.js";
+import { useSyncStore } from "./state/syncStore.js";
 import "./index.css";
 
 const container = document.getElementById("root");
 if (!container) throw new Error("#root element not found");
 
-const vault = new VaultService(new IndexedDbAdapter("default"));
+const adapter = new IndexedDbAdapter("default");
+const vault = new VaultService(adapter);
 
 createRoot(container).render(
   <StrictMode>
@@ -17,4 +19,7 @@ createRoot(container).render(
   </StrictMode>,
 );
 
-void useAppStore.getState().initVault(vault);
+void useAppStore
+  .getState()
+  .initVault(vault)
+  .then(() => useSyncStore.getState().initialize(vault, adapter));

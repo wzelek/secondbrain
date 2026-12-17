@@ -44,6 +44,10 @@ jobs:
         run: |
           export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium || true)"
           node scripts/mobile-test.mjs
+      - name: Google Drive sync E2E test (stubbed OAuth + Drive API)
+        run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium || true)"
+          node scripts/sync-test.mjs
       - name: Ensure GitHub Pages is enabled (build_type=workflow)
         run: |
           code=$(curl -s -o /tmp/pages-get.json -w "%{http_code}" \

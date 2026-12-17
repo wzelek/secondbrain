@@ -94,6 +94,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     );
     push("cmd:view-split", "View mode: split", () => useAppStore.getState().setViewMode("split"));
     push("cmd:graph", "Open knowledge graph", () => useAppStore.getState().openGraph());
+    push("cmd:settings", "Settings and Google Drive sync…", () =>
+      useAppStore.getState().openSettings(),
+    );
     if (activeTab) {
       push("cmd:close-tab", "Close active note", () => closeTab(activeTab));
       push("cmd:rename", "Rename active note…", () =>

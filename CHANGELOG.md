@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added (Google Drive sync + Android app)
+
+- **Sync engine** (`src/sync/engine.ts`): provider-independent 3-way sync over the
+  `VaultAdapter` + `SyncProvider` contract, content SHA-256 hashes, attachment support,
+  deletion propagation both ways, resurrection of edits when the other side deleted and
+  conflict copies (`Note (conflict YYYY-MM-DD HHMMSS).md`) so nothing is overwritten
+  silently; base state and journal persisted in adapter metadata.
+- **Google Drive provider** (`src/sync/googleDrive.ts`): REST provider storing notes and
+  attachments in the private Drive `appDataFolder` with `sbPath`/`sha256` appProperties,
+  pagination, in-place updates, 401 token refresh retry, and `GoogleTokenManager`
+  (in-memory token with expiry + coalesced refresh).
+- **Google OAuth** (`src/sync/oauth.ts`): web via Google Identity Services token client;
+  Android via Authorization Code + PKCE through the system browser with the hosted
+  `oauth-callback.html` → `com.wzelek.secondbrain://oauth2redirect` deep link.
+- **Sync UI**: Settings modal (client ID, connect/disconnect, sync now, auto-sync,
+  status, last summary, recent sync activity, setup help) reachable from the command
+  palette and the status-bar sync indicator; auto-sync after edits, on reconnect and
+  periodically; session token restore after reload.
+- **Android app**: Capacitor 7 project (`android/`, `capacitor.config.ts`) with branded
+  launcher icon/splash, deep-link intent filter, Capacitor App/Browser plugins, and a
+  GitHub Actions workflow (`.github/workflows/android.yml`) building an installable debug
+  APK artifact.
+- **Tests**: 43 new unit tests for the sync engine, Drive provider and OAuth helpers
+  (274 total); new `scripts/sync-test.mjs` E2E suite (27 checks) driving the real UI
+  against a network-stubbed Google OAuth + Drive backend (upload, download, conflict
+  copy, reload restore, disconnect), wired into the deploy workflow.
+
+### Changed
+
+- Knowledge graph drag physics: dragging a node pulls/pushes its local neighbourhood
+  (two hops, capped for dense hubs) with a spring-damper simulation that settles after
+  release (`src/ui/graphPhysics.ts`, 9 unit tests).
+- Home page copy updated for optional Google Drive sync and mobile layout (no longer
+  says “no account, no cloud” or points phones to a hidden left sidebar); inline `.md`
+  code styling and responsive hint chips.
+
 ### Added (Milestone 2 — in progress)
 
 - Editor live-preview styling: CodeMirror decorations for wikilinks

@@ -12,16 +12,17 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 
 ## 0. Current state (snapshot — 2026-12-17)
 
-|                |                                                                                                                              |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| **Live app**   | https://wzelek.github.io/secondbrain/ (GitHub Pages, auto-deploy from `main`)                                                |
-| **Repo**       | `github.com/wzelek/secondbrain`, branch `main`, head `07f25ae`                                                               |
-| **Version**    | 0.1.0 released; milestones 2–3 features in `[Unreleased]`                                                                    |
-| **Unit tests** | 231 passing (12 files, vitest, node env)                                                                                     |
-| **E2E**        | 38 desktop checks (`scripts/smoke-test.mjs`) + 24 mobile checks (`scripts/mobile-test.mjs`), both green against the live URL |
-| **CI/CD**      | GitHub Actions: CI (lint+typecheck+test) and Pages deploy (build+both E2E suites+deploy) — green                             |
-| **Code**       | 46 TS/TSX files, ~8.3k lines; strict TypeScript, ESLint clean, Prettier                                                      |
-| **Build**      | main chunk ~330 KB gz + lazy `GraphView` chunk (cytoscape code-split)                                                        |
+|                |                                                                                                                             |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Live app**   | https://wzelek.github.io/secondbrain/ (GitHub Pages, auto-deploy from `main`)                                               |
+| **Repo**       | `github.com/wzelek/secondbrain`, branch `main`, head `fe19035` + sync/Android commit                                        |
+| **Version**    | 0.1.0 released; milestones 2–3, Google Drive sync and Android app in `[Unreleased]`                                         |
+| **Unit tests** | 283 passing (16 files, vitest, node env)                                                                                    |
+| **E2E**        | 38 desktop checks (`smoke-test.mjs`) + 24 mobile (`mobile-test.mjs`) + 26 sync checks (`sync-test.mjs`) — all green locally |
+| **CI/CD**      | GitHub Actions: CI (lint+typecheck+test), Pages deploy (build+3 E2E suites+deploy), Android APK (debug APK artifact)        |
+| **Android**    | Capacitor 7 project in `android/` (PKCE Google sign-in via system browser, deep link, branded icon/splash), APK in CI       |
+| **Code**       | 55 TS/TSX files, ~11k lines; strict TypeScript, ESLint clean, Prettier                                                      |
+| **Build**      | main chunk ~349 KB gz + lazy `GraphView` chunk (~146 KB gz); Android wrapper reuses the same `dist/`                        |
 
 **Run it:**
 
@@ -32,6 +33,9 @@ npm run build          # typecheck + production build → dist/
 npm test               # unit tests
 node scripts/smoke-test.mjs    # desktop E2E (needs build; CHROME_PATH optional)
 node scripts/mobile-test.mjs   # phone-emulation E2E (needs build)
+node scripts/sync-test.mjs     # Google Drive sync E2E (stubbed OAuth/Drive; needs build)
+npm run android:sync           # build web assets + copy into android/
+cd android && ./gradlew assembleDebug   # needs Android SDK 35 + JDK 17/21
 ```
 
 ---
@@ -115,24 +119,55 @@ node scripts/mobile-test.mjs   # phone-emulation E2E (needs build)
   mobile, safe-area aware.
 - **Graph view** (Milestone 3 core, `GraphView.tsx`/`GraphModal.tsx`, lazy-loaded):
   cytoscape cose layout, node size by degree, click-to-open, neighborhood highlight,
-  search + hide-orphans filters, theme-aware palette, auto-rebuild on vault changes.
+  search + hide-orphans filters, theme-aware palette, auto-rebuild on vault changes;
+  spring-damper drag physics (`graphPhysics.ts`) so connected nodes follow and settle
+  smoothly when a node is dragged.
 - **Version history dialog**, **import** (files + folders, sub-path preserving),
   **export** (note → .md download).
 - **Mobile** (<1024px): top bar (explorer/new-note/title/search/details), slide-in
   drawer sidebars over the content area (top bar stays reachable), touch-visible
   actions, 16px inputs (no iOS zoom), `100dvh`, `viewport-fit=cover` + safe areas,
-  viewport-fitted dialogs/palette.
+  viewport-fitted dialogs/palette. Empty-state copy adapts to phone layout; home copy
+  reflects optional Google Drive sync.
+- **Settings modal** (`SettingsModal.tsx`, opened from status-bar sync indicator or
+  command palette): Google OAuth client ID input with setup help, connect/disconnect,
+  sync now, auto-sync toggle, connection status, last run summary, recent sync journal.
 
-### 1.5 Testing, CI/CD, docs
+### 1.5 Synchronization & Android
 
-- 231 unit tests across 12 files (core, transforms, live-preview descriptors,
-  markdown pipeline, graph model, vault incl. rename/folders/history/attachments).
-- Desktop E2E (38 checks) and mobile E2E (24 checks) against local build or
-  `TARGET_URL` (live).
-- GitHub Actions: `ci.yml` (lint+typecheck+test) and `deploy.yml` (build + both
-  E2E suites + Pages deploy, auto-enables Pages if missing).
-- Docs: README (features/scripts/deploy), `docs/ARCHITECTURE.md` (layers, data
-  flow, indexing, platform strategy), CHANGELOG.md, this TODO.md.
+- **Sync engine** (`src/sync/engine.ts`): provider-independent 3-way merge over
+  `VaultAdapter` + `SyncProvider`; SHA-256 hashing; attachments; one-sided edits and
+  deletions propagate; edit-vs-delete resurrects; both-edits create
+  `Note (conflict YYYY-MM-DD HHMMSS).md` copy (local + remote) with local kept as main;
+  base state/journal persisted in adapter meta.
+- **Google Drive provider** (`src/sync/googleDrive.ts`): flat files in private
+  `appDataFolder` with `sbPath`/`sha256` appProperties, pagination, multipart upload
+  (POST new / PATCH existing), 404-tolerant delete, single 401 token-refresh retry;
+  `GoogleTokenManager` with expiry and coalesced refresh.
+- **OAuth** (`src/sync/oauth.ts`): web GIS token client; native Android Authorization
+  Code + PKCE through system browser + hosted `public/oauth-callback.html` →
+  `com.wzelek.secondbrain://oauth2redirect` deep link; memory/sessionStorage token.
+- **Sync orchestration** (`src/state/syncStore.ts`): persisted client ID/auto-sync,
+  debounced sync after vault edits, online/visibility triggers, periodic sync, vault
+  reload on remote changes, session token restore across reload, revoke on disconnect.
+- **Android app** (Capacitor 7): `capacitor.config.ts`, generated `android/` project
+  with `@capacitor/app`, `@capacitor/browser`, deep-link intent filter, branded
+  launcher icons/splash, `android.yml` workflow uploading `secondbrain-android-debug`
+  APK artifact.
+
+### 1.6 Testing, CI/CD, docs
+
+- 283 unit tests across 16 files (core, transforms, live-preview descriptors,
+  markdown pipeline, graph model + drag physics, vault incl.
+  rename/folders/history/attachments, sync engine, Google Drive provider, OAuth/PKCE).
+- E2E: desktop (38 checks), mobile (24 checks), sync (26 checks with network-stubbed
+  Google OAuth + Drive: connect, auto-upload, download, conflict copy, reload restore,
+  disconnect) against local build or `TARGET_URL` (desktop/mobile).
+- GitHub Actions: `ci.yml` (lint+typecheck+test), `deploy.yml` (build + 3 E2E suites +
+  Pages deploy, auto-enables Pages if missing), `android.yml` (debug APK artifact).
+- Docs: README (features, scripts, Google OAuth + Android build instructions),
+  `docs/ARCHITECTURE.md` (layers, data flow, indexing, sync, Android),
+  CHANGELOG.md, this TODO.md.
 
 ---
 
@@ -166,6 +201,14 @@ Kept here so regressions are understood, not re-discovered:
    top-bar buttons. Fix: drawers confined to the content area.
 10. **Invalid Tailwind `calc(100vw-2rem)`** (no spaces around `-`) — palette
     width utility never generated. Fix: `inset-x-4 + mx-auto`.
+11. **Stale/mobile home copy** — empty state claimed “no account, no cloud” (now
+    optional Google Drive sync) and told phone users to use “New note” in the left
+    sidebar, which is a hidden drawer on mobile; inline `.md` spacing was tight. Fix:
+    updated copy, mobile-specific hints, styled inline code.
+12. **Generated Android assets entered lint/format scope** — `cap sync` copies the
+    minified web bundle into `android/app/src/main/assets/public` (gitignored); ESLint
+    and Prettier tried to parse it. Fix: ignore `android` in `eslint.config.js` and
+    `.prettierignore`.
 
 ---
 
@@ -256,15 +299,22 @@ Work top-to-bottom; keep tests green and commit per task with conventional messa
       toolchain in the current dev container — needs `rustup` first.
 - [ ] **Filesystem watching**: external-change detection (Tauri watcher events /
       web: File System Access API polling where available) → vault reload diffing.
-- [ ] **SyncProvider interface + engine** (per brief §20): provider-independent
-      `SyncProvider` contract; engine with change queues, content hashes, revision
-      ids, retries, offline tracking, journal.
-- [ ] **Google Drive provider** (first cloud target): OAuth 2.0 (no hardcoded
-      secrets; platform credential storage), user-chosen sync folder, incremental
-      sync, attachments.
-- [ ] **Conflict resolution UI**: never overwrite silently — keep both versions
-      (`Note (conflict <date>).md`), compare/merge view, sync journal, status-bar
-      sync indicator, manual + background sync.
+- [x] **SyncProvider interface + engine** (per brief §20): provider-independent
+      `SyncProvider` contract; 3-way hash-based merge, deletions, resurrection,
+      conflict copies, persisted base state and journal; auto-sync scheduling and
+      offline handling.
+- [x] **Google Drive provider** (first cloud target): OAuth 2.0 (web GIS + Android
+      PKCE, no hardcoded secrets/secrets in app), private `appDataFolder`, incremental
+      hash sync, attachments, token refresh. (User-chosen Drive folder remains a
+      future option — currently fixed to `appDataFolder`.)
+- [~] **Conflict resolution UI**: never overwrite silently — conflict copies
+  (`Note (conflict <date>).md`) local + remote, sync journal, status-bar sync
+  indicator, manual + background sync are done; side-by-side compare/merge editor
+  remains.
+- [x] **Android app** (Capacitor 7): same web build wrapped natively, system-browser
+      Google sign-in with PKCE + deep link callback, branded icon/splash, debug APK
+      built by `.github/workflows/android.yml`. (Release signing / Play Store
+      packaging remains.)
 - [ ] **PWA/offline hardening** for the web build (service worker, installable).
 
 ### Milestone 8 — Release preparation
@@ -295,7 +345,14 @@ Work top-to-bottom; keep tests green and commit per task with conventional messa
   tool; revisit if it matters).
 - **Browser-reserved shortcuts**: Ctrl+W cannot be bound (tab close uses the ×
   button / middle-click / context menu).
-- **Sync**: nothing yet — the web vault is per-browser; Milestone 7 designs the
-  provider-independent sync layer.
+- **Sync**: Google Drive sync uses the fixed private `appDataFolder` (no user-chosen
+  folder picker), access tokens are memory/sessionStorage only (reconnect after a full
+  browser/app restart), no side-by-side compare/merge editor yet (conflicts keep both
+  files), and sync runs only while the app is open. The E2E suite runs against a
+  network-stubbed Drive backend; live Google credentials are needed for a real-account
+  check.
+- **Android**: debug APK artifact only (no release signing configured); built with
+  Capacitor WebView + system-browser OAuth; Tauri desktop still deferred (no Rust
+  toolchain).
 - **CI quirk**: SHA-256 object format requires the `init.defaultObjectFormat`
-  step in both workflows (see bug log #1).
+  step in all workflows (see bug log #1).

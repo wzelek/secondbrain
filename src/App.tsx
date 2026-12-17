@@ -12,6 +12,7 @@ import { flushEditor, getEditorView } from "./ui/EditorPane.js";
 import { GraphModal } from "./ui/GraphModal.js";
 import { LeftSidebar } from "./ui/LeftSidebar.js";
 import { RightSidebar } from "./ui/RightSidebar.js";
+import { SettingsModal } from "./ui/SettingsModal.js";
 import { StatusBar } from "./ui/StatusBar.js";
 import { TabBar } from "./ui/TabBar.js";
 import { PanelLeftIcon, PanelRightIcon, PlusIcon, SearchIcon } from "./ui/icons.js";
@@ -143,7 +144,10 @@ export default function App() {
           <TopBarButton label="New note" onClick={() => void quickNewNote()}>
             <PlusIcon size={18} />
           </TopBarButton>
-          <div className="min-w-0 flex-1 truncate px-2 text-center text-sm font-medium" title={title}>
+          <div
+            className="min-w-0 flex-1 truncate px-2 text-center text-sm font-medium"
+            title={title}
+          >
             {title}
           </div>
           <TopBarButton label="Search and commands" onClick={() => setPaletteOpen(true)}>
@@ -187,6 +191,7 @@ export default function App() {
         <StatusBar />
         <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
         <GraphModal />
+        <SettingsModal />
       </div>
     );
   }
@@ -226,6 +231,7 @@ export default function App() {
       <StatusBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <GraphModal />
+      <SettingsModal />
     </div>
   );
 }
