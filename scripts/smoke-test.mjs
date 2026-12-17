@@ -69,24 +69,45 @@ async function cdpDragDrop(page, sourceText, targetText, timeoutMs = 5000) {
 
     const intercepted = new Promise((resolve) => client.once("Input.dragIntercepted", resolve));
     await client.send("Input.dispatchMouseEvent", {
-      type: "mousePressed", x: sx, y: sy, button: "left", buttons: 1, clickCount: 1,
+      type: "mousePressed",
+      x: sx,
+      y: sy,
+      button: "left",
+      buttons: 1,
+      clickCount: 1,
     });
     await client.send("Input.dispatchMouseEvent", {
-      type: "mouseMoved", x: sx + 5, y: sy + 5, button: "left", buttons: 1,
+      type: "mouseMoved",
+      x: sx + 5,
+      y: sy + 5,
+      button: "left",
+      buttons: 1,
     });
     await client.send("Input.dispatchMouseEvent", {
-      type: "mouseMoved", x: tx, y: ty, button: "left", buttons: 1,
+      type: "mouseMoved",
+      x: tx,
+      y: ty,
+      button: "left",
+      buttons: 1,
     });
     const ev = await Promise.race([
       intercepted,
       new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs)),
     ]);
     if (!ev) return false;
-    await client.send("Input.dispatchDragEvent", { type: "dragEnter", x: tx, y: ty, data: ev.data });
+    await client.send("Input.dispatchDragEvent", {
+      type: "dragEnter",
+      x: tx,
+      y: ty,
+      data: ev.data,
+    });
     await client.send("Input.dispatchDragEvent", { type: "dragOver", x: tx, y: ty, data: ev.data });
     await client.send("Input.dispatchDragEvent", { type: "drop", x: tx, y: ty, data: ev.data });
     await client.send("Input.dispatchMouseEvent", {
-      type: "mouseReleased", x: tx, y: ty, button: "left",
+      type: "mouseReleased",
+      x: tx,
+      y: ty,
+      button: "left",
     });
     return true;
   } finally {
@@ -405,7 +426,10 @@ async function main() {
       const menuText = await page.evaluate(
         () => document.querySelector('[role="menu"]')?.textContent ?? "",
       );
-      check("explorer context menu opens", menuText.includes("Rename") && menuText.includes("Delete note"));
+      check(
+        "explorer context menu opens",
+        menuText.includes("Rename") && menuText.includes("Delete note"),
+      );
       await page.keyboard.press("Escape");
       await sleep(100);
       check(
@@ -438,10 +462,7 @@ async function main() {
     const dragged = await cdpDragDrop(page, "DND Src", "DND Dst");
     check("drag gesture completed", dragged);
     await sleep(500);
-    check(
-      "dropped note moved into folder",
-      await isNestedIn(page, "DND Src", "DND Dst"),
-    );
+    check("dropped note moved into folder", await isNestedIn(page, "DND Src", "DND Dst"));
 
     // --- markdown import ---------------------------------------------------
     const importFile = join(tmpdir(), `sb-import-${Date.now()}.md`);
@@ -451,10 +472,7 @@ async function main() {
     if (fileInput) {
       await fileInput.uploadFile(importFile);
       await sleep(600);
-      check(
-        "imported note appears in explorer",
-        (await page.content()).includes("sb-import-"),
-      );
+      check("imported note appears in explorer", (await page.content()).includes("sb-import-"));
     }
     await rm(importFile, { force: true });
 
@@ -476,6 +494,36 @@ async function main() {
     );
     await page.keyboard.press("Escape");
     await sleep(150);
+
+    // --- attachment --------------------------------------------------------
+    // Attach a tiny PNG to the active note; verify the embed lands in the editor.
+    const pngB64 =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    const pngPath = join(tmpdir(), `sb-attach-${Date.now()}.png`);
+    await writeFile(pngPath, Buffer.from(pngB64, "base64"));
+    const noteRow = await page.evaluateHandle(() => {
+      const tree = document.querySelector('[aria-label="File explorer"]');
+      if (!tree) return null;
+      for (const row of tree.querySelectorAll(".group")) {
+        if ((row.textContent ?? "").includes("Smoke Test Note")) return row;
+      }
+      return null;
+    });
+    if (await page.evaluate((el) => el !== null, noteRow)) {
+      await noteRow.asElement().click();
+      await sleep(400);
+    }
+    const attachInput = await page.$('[data-action="attach-file"]');
+    check("attachment input exists", attachInput !== null);
+    if (attachInput) {
+      await attachInput.uploadFile(pngPath);
+      await sleep(700);
+      const editorText = await page.evaluate(
+        () => document.querySelector(".cm-content")?.textContent ?? "",
+      );
+      check("attachment embed inserted into editor", editorText.includes("attachments/"));
+    }
+    await rm(pngPath, { force: true });
 
     // --- persistence across reload ------------------------------------------
     await page.reload({ waitUntil: "networkidle0" });

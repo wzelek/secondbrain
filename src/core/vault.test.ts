@@ -360,3 +360,52 @@ describe("VaultService version history", () => {
     expect(vault.getHistory("B.md")[0].content).toBe("v1");
   });
 });
+
+describe("VaultService attachments", () => {
+  const bytes = (s: string) => new TextEncoder().encode(s);
+
+  it("writes an attachment under attachments/ and tracks it as a file", async () => {
+    const vault = await makeVault();
+    const path = await vault.writeAttachment("diagram.png", bytes("pngdata"));
+    expect(path).toBe("attachments/diagram.png");
+    expect(vault.fileExists(path)).toBe(true);
+    expect(vault.filePaths()).toContain(path);
+  });
+
+  it("reads attachment bytes back", async () => {
+    const vault = await makeVault();
+    await vault.writeAttachment("note.txt", bytes("hello"));
+    const data = await vault.readFileBytes("attachments/note.txt");
+    expect(data).not.toBeNull();
+    expect(new TextDecoder().decode(data!)).toBe("hello");
+  });
+
+  it("resolves attachments by exact path and basename", async () => {
+    const vault = await makeVault();
+    await vault.writeAttachment("img.png", bytes("x"));
+    expect(vault.resolveAsset("attachments/img.png")).toBe("attachments/img.png");
+    expect(vault.resolveAsset("img.png")).toBe("attachments/img.png");
+    expect(vault.resolveAsset("nope.png")).toBeNull();
+  });
+
+  it("does not resolve markdown notes as assets", async () => {
+    const vault = await makeVault({ "Note.md": "x" });
+    expect(vault.resolveAsset("Note")).toBeNull();
+    expect(vault.resolveAsset("Note.md")).toBeNull();
+  });
+
+  it("uses a collision-safe name for duplicate attachment names", async () => {
+    const vault = await makeVault();
+    const first = await vault.writeAttachment("dup.png", bytes("1"));
+    const second = await vault.writeAttachment("dup.png", bytes("2"));
+    expect(first).not.toBe(second);
+    expect(second).toBe("attachments/dup 1.png");
+    expect(vault.fileExists(second)).toBe(true);
+  });
+
+  it("sanitizes unsafe characters in attachment file names", async () => {
+    const vault = await makeVault();
+    const path = await vault.writeAttachment("bad:name*.png", bytes("x"));
+    expect(path).toBe("attachments/bad_name_.png");
+  });
+});

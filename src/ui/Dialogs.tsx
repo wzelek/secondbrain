@@ -174,9 +174,7 @@ export function HistoryDialog({ path, versions, onRestore, onClose }: HistoryDia
                 className="flex items-center gap-2 rounded-md border border-sb-border px-2 py-1.5"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-xs text-sb-muted">
-                    {new Date(v.ts).toLocaleString()}
-                  </div>
+                  <div className="text-xs text-sb-muted">{new Date(v.ts).toLocaleString()}</div>
                   <div className="truncate text-sm">{preview || "(empty)"}</div>
                 </div>
                 <button

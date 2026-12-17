@@ -110,9 +110,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       );
     }
     push("cmd:import", "Import Markdown files…", () => {
-      document
-        .querySelector<HTMLInputElement>('[data-action="import-files"]')
-        ?.click();
+      document.querySelector<HTMLInputElement>('[data-action="import-files"]')?.click();
+    });
+    push("cmd:attach", "Attach file to note…", () => {
+      document.querySelector<HTMLInputElement>('[data-action="attach-file"]')?.click();
     });
 
     const filteredCommands =
@@ -192,7 +193,11 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     <>
       {showPalette && (
         <>
-          <div className="fixed inset-0 z-40 bg-black/40" onMouseDown={onClose} aria-hidden="true" />
+          <div
+            className="fixed inset-0 z-40 bg-black/40"
+            onMouseDown={onClose}
+            aria-hidden="true"
+          />
           <div
             className="fixed left-1/2 top-[12vh] z-50 w-full max-w-xl -translate-x-1/2 rounded-lg border border-sb-border bg-sb-panel shadow-2xl"
             role="dialog"

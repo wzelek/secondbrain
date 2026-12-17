@@ -3,14 +3,17 @@
  *
  * Pipeline:
  *  1. strip frontmatter
- *  2. lift whole-line embeds ("![[Note]]") into placeholders
- *  3. rewrite wikilinks/embeds into standard markdown links at source level
+ *  2. replace attachment embeds ("![[image.png]]") with placeholders
+ *  3. lift whole-line note embeds ("![[Note]]") into placeholders
+ *  4. rewrite wikilinks/embeds into standard markdown links at source level
  *     (using the tested extractWikiLinks scanner, so code blocks are skipped)
- *  4. remark-parse + remark-gfm -> remark-rehype -> rehype-sanitize -> HTML
- *  5. substitute embed placeholders with recursively transcluded content
+ *  5. remark-parse + remark-gfm -> remark-rehype -> rehype-sanitize -> HTML
+ *  6. substitute placeholders with transcluded notes / attachment media
  *
  * All emitted HTML passes rehype-sanitize; transcluded notes go through the
- * same pipeline, with a depth limit and a cycle guard.
+ * same pipeline, with a depth limit and a cycle guard. Attachment media
+ * (images/files) are injected after sanitization from object URLs the caller
+ * supplies via RenderContext.resolveAsset.
  */
 
 import { unified } from "unified";
@@ -26,6 +29,16 @@ export interface RenderContext {
   resolve(target: string): string | null;
   /** Fetch note content for transclusion. */
   getNote(path: string): string | null;
+  /**
+   * Resolve an attachment target (e.g. "image.png") to a media URL (object
+   * URL). Return null when the target is not a known attachment. Optional.
+   */
+  resolveAsset?(target: string): string | null;
+}
+
+interface AssetRef {
+  target: string;
+  url: string;
 }
 
 const BLOCK_EMBED_RE = /^[ \t]*!\[\[([^[\]]+)\]\][ \t]*$/gm;
@@ -59,22 +72,73 @@ export function renderMarkdown(
 ): string {
   const { body } = stripFrontmatter(source);
 
-  // 1. Whole-line embeds become placeholders (transcluded in step 5).
+  // 1. Attachment embeds ("![[image.png]]") become placeholders first, so the
+  //    note-embed and link passes below never touch them.
+  const { text: afterAssets, assets } = replaceAssetEmbeds(body, ctx);
+
+  // 2. Whole-line note embeds become placeholders (transcluded in step 6).
   const embeds: string[] = [];
-  const lifted = body.replace(BLOCK_EMBED_RE, (_m, target: string) => {
+  const lifted = afterAssets.replace(BLOCK_EMBED_RE, (_m, target: string) => {
     embeds.push(target.trim());
     return `SBEMBED:${embeds.length - 1}`;
   });
 
-  // 2. Rewrite remaining wikilinks/embeds into markdown links.
+  // 3. Rewrite remaining wikilinks/embeds into markdown links.
   const rewritten = rewriteLinks(lifted, ctx);
 
-  // 3. Parse -> sanitize -> HTML.
+  // 4. Parse -> sanitize -> HTML.
   const html = String(makeProcessor().processSync(rewritten).value);
 
-  // 4. Transclude embeds. The `seen` set is shared across recursion so
-  //    circular transclusions are detected no matter how deep they nest.
-  return substituteEmbeds(html, embeds, ctx, depth, seen);
+  // 5. Transclude embeds + inject attachment media. The `seen` set is shared
+  //    across recursion so circular transclusions are detected at any depth.
+  return substituteEmbeds(html, embeds, assets, ctx, depth, seen);
+}
+
+/** Image extensions rendered as <img>; anything else becomes a download link. */
+const IMAGE_EXTENSIONS = new Set(["png", "jpg", "jpeg", "gif", "svg", "webp", "bmp", "avif"]);
+
+/**
+ * Replaces attachment embeds with `SBASSET:<n>` placeholders. Indices follow
+ * document order; replacement is applied back-to-front to keep offsets valid.
+ */
+function replaceAssetEmbeds(
+  body: string,
+  ctx: RenderContext,
+): { text: string; assets: AssetRef[] } {
+  const assets: AssetRef[] = [];
+  if (!ctx.resolveAsset) return { text: body, assets };
+  const embeds = extractWikiLinks(body).filter((l) => l.embed);
+  const matches: { start: number; end: number; target: string; url: string }[] = [];
+  for (const link of embeds) {
+    const target = link.target.trim();
+    if (target.length === 0) continue;
+    const url = ctx.resolveAsset(target);
+    if (url === null) continue;
+    matches.push({ start: link.start, end: link.end, target, url });
+  }
+  if (matches.length === 0) return { text: body, assets };
+
+  // Ascending order → the array index is the document-order placeholder index.
+  matches.sort((a, b) => a.start - b.start);
+  for (const m of matches) assets.push({ target: m.target, url: m.url });
+
+  // Apply back-to-front so earlier offsets stay valid.
+  let out = body;
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const m = matches[i];
+    out = out.slice(0, m.start) + `SBASSET:${i}` + out.slice(m.end);
+  }
+  return { text: out, assets };
+}
+
+function renderAsset(asset: AssetRef): string {
+  const ext = (asset.target.split(".").pop() ?? "").toLowerCase();
+  const safeTarget = escapeHtml(asset.target);
+  const safeUrl = escapeHtml(asset.url);
+  if (IMAGE_EXTENSIONS.has(ext)) {
+    return `<img src="${safeUrl}" alt="${safeTarget}" class="sb-attachment-img" loading="lazy" />`;
+  }
+  return `<a href="${safeUrl}" download="${safeTarget}" class="sb-attachment-link">📎 ${safeTarget}</a>`;
 }
 
 /**
@@ -134,11 +198,12 @@ function escapeHtml(text: string): string {
 function substituteEmbeds(
   html: string,
   embeds: string[],
+  assets: AssetRef[],
   ctx: RenderContext,
   depth: number,
   seen: Set<string>,
 ): string {
-  if (embeds.length === 0) return html;
+  if (embeds.length === 0 && assets.length === 0) return html;
 
   const renderEmbed = (target: string): string => {
     const label = `<div class="sb-embed-label">Transcluding: ${escapeHtml(target)}</div>`;
@@ -158,17 +223,35 @@ function substituteEmbeds(
     return `<div class="sb-embed">${label}${inner}</div>`;
   };
 
-  // Whole-line embeds end up as their own paragraph.
-  let out = html.replace(/<p>SBEMBED:(\d+)<\/p>/g, (_m, idx: string) => {
-    const target = embeds[Number(idx)];
-    return target === undefined ? "" : renderEmbed(target);
-  });
-  // Safety net: embeds nested inside other blocks (lists, quotes).
-  out = out.replace(/SBEMBED:(\d+)/g, (_m, idx: string) => {
-    const target = embeds[Number(idx)];
-    return target === undefined
-      ? ""
-      : `<span class="sb-embed-label">Transcluding: ${escapeHtml(target)}</span>`;
-  });
+  let out = html;
+
+  // Attachment media: whole-line placeholders become a standalone element,
+  // then any inline/nested placeholders.
+  if (assets.length > 0) {
+    out = out.replace(/<p>SBASSET:(\d+)<\/p>/g, (m, idx: string) => {
+      const asset = assets[Number(idx)];
+      return asset === undefined ? m : renderAsset(asset);
+    });
+    out = out.replace(/SBASSET:(\d+)/g, (m, idx: string) => {
+      const asset = assets[Number(idx)];
+      return asset === undefined ? m : renderAsset(asset);
+    });
+  }
+
+  // Whole-line note embeds end up as their own paragraph.
+  if (embeds.length > 0) {
+    out = out.replace(/<p>SBEMBED:(\d+)<\/p>/g, (_m, idx: string) => {
+      const target = embeds[Number(idx)];
+      return target === undefined ? "" : renderEmbed(target);
+    });
+    // Safety net: embeds nested inside other blocks (lists, quotes).
+    out = out.replace(/SBEMBED:(\d+)/g, (_m, idx: string) => {
+      const target = embeds[Number(idx)];
+      return target === undefined
+        ? ""
+        : `<span class="sb-embed-label">Transcluding: ${escapeHtml(target)}</span>`;
+    });
+  }
+
   return out;
 }

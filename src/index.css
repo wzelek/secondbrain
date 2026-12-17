@@ -242,6 +242,16 @@ body {
   border-radius: 8px;
 }
 
+.sb-preview .sb-attachment-img {
+  max-width: 100%;
+  border-radius: 8px;
+  display: inline-block;
+}
+
+.sb-preview .sb-attachment-link {
+  color: var(--sb-accent);
+}
+
 .sb-preview .sb-embed {
   border: 1px solid var(--sb-border);
   border-left: 3px solid var(--sb-accent);

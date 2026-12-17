@@ -61,7 +61,10 @@ describe("findUnlinkedMentions", () => {
   });
 
   it("ignores frontmatter when scanning", () => {
-    const withFm = new Map([["A.md", "content"], ["B.md", "---\ntitle: B\n---\nbody mentions A"]]);
+    const withFm = new Map([
+      ["A.md", "content"],
+      ["B.md", "---\ntitle: B\n---\nbody mentions A"],
+    ]);
     const result = findUnlinkedMentions("B.md", withFm.get("B.md")!, withFm, new Set());
     // "A" appears in the body; frontmatter title shouldn't create a false A mention.
     expect(result.map((m) => m.path)).toContain("A.md");

@@ -168,6 +168,51 @@ export class VaultService {
     return this.notes.has(path);
   }
 
+  /** Reads any file (note or attachment) as raw bytes. */
+  async readFileBytes(path: string): Promise<Uint8Array | null> {
+    return this.adapter.readFile(path);
+  }
+
+  fileExists(path: string): boolean {
+    return this.files.has(path);
+  }
+
+  /**
+   * Resolves a wikilink target against non-markdown files (attachments),
+   * returning the file path or null. Markdown notes are excluded — those are
+   * transcluded, not treated as assets.
+   */
+  resolveAsset(target: string): string | null {
+    const normalized = target.trim();
+    if (normalized.length === 0) return null;
+    if (normalized.toLowerCase().endsWith(".md")) return null;
+    if (this.files.has(normalized)) return normalized;
+    const base = baseName(normalized).toLowerCase();
+    for (const f of this.files) {
+      if (!isNotePath(f) && baseName(f).toLowerCase() === base) return f;
+    }
+    return null;
+  }
+
+  /**
+   * Saves an attachment under `folder` (default "attachments") with a
+   * collision-safe name, returning the stored path.
+   */
+  async writeAttachment(
+    fileName: string,
+    data: Uint8Array,
+    folder = "attachments",
+  ): Promise<string> {
+    const safe = fileName.replace(/[/\\:*?"<>|]/g, "_").trim() || "attachment";
+    const existing = new Set([...this.files]);
+    const desired = folder ? `${folder}/${safe}` : safe;
+    const path = nextAvailablePath(existing, desired);
+    await this.adapter.writeFile(path, data);
+    this.files.add(path);
+    this.emit({ type: "notes-changed" });
+    return path;
+  }
+
   getNoteEntry(path: string): NoteIndexEntry | undefined {
     return this.linkIndex.notes.get(path);
   }
@@ -194,9 +239,7 @@ export class VaultService {
     if (content === undefined) return [];
     const entry = this.linkIndex.notes.get(path);
     const linkedPaths = new Set(
-      (entry?.outgoing ?? [])
-        .map((l) => l.resolved)
-        .filter((p): p is string => p !== null),
+      (entry?.outgoing ?? []).map((l) => l.resolved).filter((p): p is string => p !== null),
     );
     return findUnlinkedMentions(path, content, this.notes, linkedPaths);
   }

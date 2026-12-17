@@ -143,9 +143,7 @@ export function buildTree(paths: readonly string[], folders?: ReadonlySet<string
     }
     const isFolderLeaf = folders?.has(path) ?? false;
     node.children!.push(
-      isFolderLeaf
-        ? { name, path, kind: "folder", children: [] }
-        : { name, path, kind: "file" },
+      isFolderLeaf ? { name, path, kind: "folder", children: [] } : { name, path, kind: "file" },
     );
   }
   sortTree(root);

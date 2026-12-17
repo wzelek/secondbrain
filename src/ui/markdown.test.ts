@@ -110,3 +110,60 @@ describe("renderMarkdown", () => {
     expect(html).not.toContain("<script>");
   });
 });
+
+describe("renderMarkdown attachments", () => {
+  const assets = new Map<string, string>([
+    ["image.png", "blob:https://example.test/image.png"],
+    ["photo.jpg", "blob:https://example.test/photo.jpg"],
+    ["doc.pdf", "blob:https://example.test/doc.pdf"],
+  ]);
+  const assetCtx: RenderContext = {
+    ...ctx,
+    resolveAsset: (target) => assets.get(target.trim()) ?? null,
+  };
+
+  it("renders a whole-line image embed as <img>", () => {
+    const html = renderMarkdown("Before\n\n![[image.png]]\n\nAfter", assetCtx);
+    expect(html).toContain("<img");
+    expect(html).toContain('src="blob:https://example.test/image.png"');
+    expect(html).toContain("sb-attachment-img");
+    expect(html).toContain("Before");
+    expect(html).toContain("After");
+  });
+
+  it("renders an inline image embed", () => {
+    const html = renderMarkdown("see ![[photo.jpg]] inline", assetCtx);
+    expect(html).toContain("<img");
+    expect(html).toContain("sb-attachment-img");
+  });
+
+  it("renders non-image attachments as download links", () => {
+    const html = renderMarkdown("![[doc.pdf]]", assetCtx);
+    expect(html).toContain("<a");
+    expect(html).toContain("download=");
+    expect(html).not.toContain("<img");
+  });
+
+  it("escapes the attachment target in alt/download attributes", () => {
+    const weirdCtx: RenderContext = {
+      ...ctx,
+      resolveAsset: (t) => (t === 'we"ird.png' ? "blob:x" : null),
+    };
+    const html = renderMarkdown('![[we"ird.png]]', weirdCtx);
+    expect(html).toContain("<img");
+    expect(html).not.toContain('alt="we"ird.png"'); // quote escaped
+  });
+
+  it("leaves note embeds to transclusion when resolveAsset returns null", () => {
+    // ![[Note]] is a note, not an asset → resolveAsset null → transcluded.
+    const html = renderMarkdown("![[Note]]", assetCtx);
+    expect(html).toContain("sb-embed");
+    expect(html).not.toContain("<img");
+  });
+
+  it("does not touch image syntax when resolveAsset is absent", () => {
+    // Without resolveAsset, ![[image.png]] is treated as before (chip/link).
+    const html = renderMarkdown("![[image.png]]", ctx);
+    expect(html).not.toContain("<img");
+  });
+});

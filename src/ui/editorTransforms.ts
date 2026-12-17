@@ -20,13 +20,21 @@ export type Transform = (state: EditorState) => TransformResult | null;
  * markers. Toggles off when the selection is already wrapped, or when a
  * collapsed cursor sits directly inside an existing pair.
  */
-export function wrapSelection(state: EditorState, before: string, after = before): TransformResult | null {
+export function wrapSelection(
+  state: EditorState,
+  before: string,
+  after = before,
+): TransformResult | null {
   const range = state.selection.main;
   const doc = state.doc;
   const text = doc.sliceString(range.from, range.to);
 
   // Already-wrapped selection → unwrap.
-  if (text.length >= before.length + after.length && text.startsWith(before) && text.endsWith(after)) {
+  if (
+    text.length >= before.length + after.length &&
+    text.startsWith(before) &&
+    text.endsWith(after)
+  ) {
     const inner = text.slice(before.length, text.length - after.length);
     return {
       transaction: {

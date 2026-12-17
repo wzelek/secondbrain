@@ -7,8 +7,16 @@ import { useMemo, useRef, useState } from "react";
 import { useAppStore } from "../state/store.js";
 import type { SearchHit } from "../core/search.js";
 import { FileExplorer } from "./FileExplorer.js";
+import { getEditorView } from "./EditorPane.js";
 import { PromptDialog } from "./Dialogs.js";
-import { PlusIcon, SearchIcon, UploadIcon, FolderInputIcon, XIcon } from "./icons.js";
+import {
+  PlusIcon,
+  SearchIcon,
+  UploadIcon,
+  FolderInputIcon,
+  PaperclipIcon,
+  XIcon,
+} from "./icons.js";
 
 export function LeftSidebar() {
   const vault = useAppStore((s) => s.vault);
@@ -23,6 +31,7 @@ export function LeftSidebar() {
   const searchInputRef = useRef<HTMLInputElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const attachInputRef = useRef<HTMLInputElement>(null);
 
   /** Imports markdown files, preserving sub-path structure for folder imports. */
   const importFiles = async (fileList: FileList | null, fromFolder: boolean) => {
@@ -32,7 +41,8 @@ export function LeftSidebar() {
     try {
       for (const file of Array.from(fileList)) {
         if (!/\.(md|markdown)$/i.test(file.name)) continue;
-        const relative = fromFolder && file.webkitRelativePath ? file.webkitRelativePath : file.name;
+        const relative =
+          fromFolder && file.webkitRelativePath ? file.webkitRelativePath : file.name;
         const parts = relative.split("/").filter((p) => p.length > 0);
         // For folder imports, drop the selected top-level folder so its
         // contents land at the vault root (Obsidian behaviour).
@@ -46,6 +56,34 @@ export function LeftSidebar() {
       }
       if (imported > 0) {
         useAppStore.getState().setLoadError(null);
+      }
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  /**
+   * Saves an attachment file into the vault and inserts an embed for it at
+   * the active editor's cursor (when a note is open).
+   */
+  const attachFiles = async (fileList: FileList | null) => {
+    if (!fileList || !vault) return;
+    setImportError(null);
+    try {
+      const activeTab = useAppStore.getState().activeTab;
+      const view = activeTab ? getEditorView(activeTab) : null;
+      for (const file of Array.from(fileList)) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        const path = await vault.writeAttachment(file.name, bytes);
+        if (view) {
+          const embed = `![[${path}]]`;
+          const pos = view.state.selection.main.from;
+          view.dispatch({
+            changes: { from: pos, to: pos, insert: embed },
+            selection: { anchor: pos + embed.length },
+          });
+          view.focus();
+        }
       }
     } catch (e) {
       setImportError(e instanceof Error ? e.message : String(e));
@@ -126,6 +164,15 @@ export function LeftSidebar() {
         >
           <FolderInputIcon size={14} />
         </button>
+        <button
+          type="button"
+          className="rounded-md border border-sb-border p-1.5 text-sb-muted hover:bg-sb-hover hover:text-sb-text"
+          onClick={() => attachInputRef.current?.click()}
+          title="Attach a file (inserts an embed at the cursor)"
+          aria-label="Attach file"
+        >
+          <PaperclipIcon size={14} />
+        </button>
       </div>
 
       {/* Hidden inputs backing the import buttons (also triggered from the palette). */}
@@ -149,6 +196,17 @@ export function LeftSidebar() {
         {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
         onChange={(e) => {
           void importFiles(e.target.files, true);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={attachInputRef}
+        type="file"
+        multiple
+        data-action="attach-file"
+        className="hidden"
+        onChange={(e) => {
+          void attachFiles(e.target.files);
           e.target.value = "";
         }}
       />

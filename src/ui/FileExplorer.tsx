@@ -179,13 +179,26 @@ export function FileExplorer() {
     if (isFolder) {
       return [
         { id: "new-note", label: "New note…", onClick: () => setNewNoteIn({ folder: node.path }) },
-        { id: "rename", label: "Rename…", onClick: () => setRenaming({ path: node.path, isFolder: true }) },
-        { id: "delete", label: "Delete folder", danger: true, onClick: () => setDeleting({ kind: "folder", path: node.path }) },
+        {
+          id: "rename",
+          label: "Rename…",
+          onClick: () => setRenaming({ path: node.path, isFolder: true }),
+        },
+        {
+          id: "delete",
+          label: "Delete folder",
+          danger: true,
+          onClick: () => setDeleting({ kind: "folder", path: node.path }),
+        },
       ];
     }
     return [
       { id: "open", label: "Open", onClick: () => openNote(node.path) },
-      { id: "rename", label: "Rename…", onClick: () => setRenaming({ path: node.path, isFolder: false }) },
+      {
+        id: "rename",
+        label: "Rename…",
+        onClick: () => setRenaming({ path: node.path, isFolder: false }),
+      },
       {
         id: "export",
         label: "Export as Markdown",
@@ -194,7 +207,12 @@ export function FileExplorer() {
           if (content !== null) exportNote(node.path, content);
         },
       },
-      { id: "delete", label: "Delete note", danger: true, onClick: () => setDeleting({ kind: "file", path: node.path }) },
+      {
+        id: "delete",
+        label: "Delete note",
+        danger: true,
+        onClick: () => setDeleting({ kind: "file", path: node.path }),
+      },
     ];
   };
 
