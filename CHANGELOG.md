@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Version history / file recovery: capped per-note snapshots persisted in
   adapter metadata, a restore dialog, undoable restores, and history carried
   over on rename / dropped on delete.
+- Attachments: attach files (sidebar button or palette command) stored under
+  `attachments/` with an embed inserted at the cursor; `![[image.png]]` renders
+  as an image (or a download link for other types) via object URLs.
 
 ### Fixed
 

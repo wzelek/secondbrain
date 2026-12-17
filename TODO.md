@@ -107,8 +107,10 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
       adapter metadata, restore dialog, undoable restores, carried over on
       rename.
 - [x] Unlinked mentions: word-boundary detector + right-sidebar panel.
-- [ ] Attachment management (insert/upload images, `![[image.png]]` rendering
-      via object URLs)
+- [x] Attachment management: attach files (button + palette command) stored
+      under `attachments/`, embed inserted at the cursor; `![[image.png]]`
+      renders as <img> (images) or a download link (other files) via object
+      URLs. Inline vs block image sizing is basic.
 - [ ] Editor & preview-link context menus
 - [ ] External filesystem change detection (File System Access API polling) —
       deferred to Milestone 7 (desktop/filesystem adapter)
