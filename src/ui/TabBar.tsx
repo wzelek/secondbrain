@@ -1,7 +1,10 @@
-/** Tab bar for open notes: click to activate, middle-click or X to close. */
+/** Tab bar for open notes: click to activate, middle-click or X to close,
+ *  right-click for a context menu (close / close others / close to the right). */
 
+import { useState } from "react";
 import { useAppStore } from "../state/store.js";
 import { baseName, stripMdExtension } from "../core/filetree.js";
+import { ContextMenu, contextMenuStateFromEvent, type ContextMenuItem } from "./ContextMenu.js";
 import { XIcon } from "./icons.js";
 
 export function TabBar() {
@@ -9,8 +12,39 @@ export function TabBar() {
   const activeTab = useAppStore((s) => s.activeTab);
   const setActiveTab = useAppStore((s) => s.setActiveTab);
   const closeTab = useAppStore((s) => s.closeTab);
+  const [menu, setMenu] = useState<ReturnType<typeof contextMenuStateFromEvent> | null>(null);
 
   if (openTabs.length === 0) return null;
+
+  const closeOthers = (keep: string) => {
+    setActiveTab(keep);
+    for (const path of openTabs) {
+      if (path !== keep) closeTab(path);
+    }
+  };
+
+  const closeToRight = (path: string) => {
+    const index = openTabs.indexOf(path);
+    for (const other of openTabs.slice(index + 1)) {
+      closeTab(other);
+    }
+  };
+
+  const menuFor = (path: string): ContextMenuItem[] => [
+    { id: "close", label: "Close", onClick: () => closeTab(path) },
+    {
+      id: "close-others",
+      label: "Close others",
+      disabled: openTabs.length <= 1,
+      onClick: () => closeOthers(path),
+    },
+    {
+      id: "close-right",
+      label: "Close to the right",
+      disabled: openTabs.indexOf(path) === openTabs.length - 1,
+      onClick: () => closeToRight(path),
+    },
+  ];
 
   return (
     <div
@@ -37,6 +71,7 @@ export function TabBar() {
                 closeTab(path);
               }
             }}
+            onContextMenu={(e) => setMenu(contextMenuStateFromEvent(e, menuFor(path)))}
             className={`group flex max-w-52 cursor-pointer items-center gap-1.5 rounded-t-md border-t border-x px-3 py-1.5 text-xs ${
               isActive
                 ? "border-sb-border bg-sb-bg text-sb-text"
@@ -61,6 +96,7 @@ export function TabBar() {
           </div>
         );
       })}
+      <ContextMenu state={menu} onClose={() => setMenu(null)} />
     </div>
   );
 }

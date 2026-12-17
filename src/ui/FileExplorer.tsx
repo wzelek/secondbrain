@@ -1,14 +1,21 @@
 /**
  * File explorer tree: implicit folders from vault paths, expand/collapse,
- * open-on-click, inline rename, delete with confirmation, and per-row
- * actions (new note in folder, rename, delete).
+ * open-on-click, inline rename, delete with confirmation, right-click context
+ * menu, and drag & drop organization (drop a note/folder onto a folder to
+ * move it; drop on the background to move to the vault root).
  */
 
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useMemo, useState, type DragEvent, type MouseEvent, type ReactNode } from "react";
 import { useAppStore } from "../state/store.js";
 import type { FileNode } from "../core/filetree.js";
 import { baseName } from "../core/filetree.js";
 import { ConfirmDialog, PromptDialog } from "./Dialogs.js";
+import {
+  ContextMenu,
+  contextMenuStateFromEvent,
+  type ContextMenuItem,
+  type ContextMenuState,
+} from "./ContextMenu.js";
 import {
   ChevronDown,
   ChevronRight,
@@ -34,6 +41,11 @@ interface PendingNewNote {
   folder: string;
 }
 
+interface DragPayload {
+  path: string;
+  kind: "file" | "folder";
+}
+
 export function FileExplorer() {
   const vault = useAppStore((s) => s.vault);
   const vaultVersion = useAppStore((s) => s.vaultVersion);
@@ -46,6 +58,9 @@ export function FileExplorer() {
   const [deleting, setDeleting] = useState<PendingDelete | null>(null);
   const [newNoteIn, setNewNoteIn] = useState<PendingNewNote | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [dragPath, setDragPath] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState<string | null>(null);
 
   const tree = useMemo(() => {
     // vaultVersion is the mutation signal for the in-place vault object.
@@ -64,6 +79,8 @@ export function FileExplorer() {
     });
   };
 
+  const expandTo = (path: string) => setExpanded((prev) => new Set(prev).add(path));
+
   const runRename = async (from: string, to: string, isFolder: boolean) => {
     setError(null);
     try {
@@ -71,7 +88,6 @@ export function FileExplorer() {
         await vault.renameFolder(from, to);
       } else {
         const final = await vault.renameNote(from, to);
-        // Keep tabs pointing at the new path.
         const tabs = useAppStore.getState().openTabs;
         if (tabs.includes(from)) {
           closeTab(from);
@@ -106,23 +122,117 @@ export function FileExplorer() {
     }
   };
 
+  /** Move a note or folder into `targetFolder` ("" = vault root). */
+  const moveNode = async (payload: DragPayload, targetFolder: string) => {
+    setError(null);
+    const name = baseName(payload.path);
+    const target = targetFolder === "" ? name : `${targetFolder}/${name}`;
+    if (target === payload.path) return; // dropped in the same place
+    try {
+      if (payload.kind === "folder") {
+        await vault.renameFolder(payload.path, target);
+      } else {
+        const final = await vault.renameNote(payload.path, target);
+        const tabs = useAppStore.getState().openTabs;
+        if (tabs.includes(payload.path)) {
+          closeTab(payload.path);
+          openNote(final);
+        }
+      }
+      if (targetFolder !== "") expandTo(targetFolder);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const readDragPayload = (e: DragEvent): DragPayload | null => {
+    try {
+      const raw = e.dataTransfer.getData("text/plain");
+      const parsed = JSON.parse(raw) as DragPayload;
+      return typeof parsed.path === "string" ? parsed : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const onFolderDrop = (e: DragEvent, folder: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const payload = readDragPayload(e);
+    setDragOver(null);
+    setDragPath(null);
+    if (payload) void moveNode(payload, folder);
+  };
+
+  const onRootDrop = (e: DragEvent) => {
+    // Only handle drops that were not consumed by a folder row.
+    e.preventDefault();
+    const payload = readDragPayload(e);
+    setDragOver(null);
+    setDragPath(null);
+    if (payload) void moveNode(payload, "");
+  };
+
+  const contextItemsFor = (node: FileNode): ContextMenuItem[] => {
+    const isFolder = node.kind === "folder";
+    if (isFolder) {
+      return [
+        { id: "new-note", label: "New note…", onClick: () => setNewNoteIn({ folder: node.path }) },
+        { id: "rename", label: "Rename…", onClick: () => setRenaming({ path: node.path, isFolder: true }) },
+        { id: "delete", label: "Delete folder", danger: true, onClick: () => setDeleting({ kind: "folder", path: node.path }) },
+      ];
+    }
+    return [
+      { id: "open", label: "Open", onClick: () => openNote(node.path) },
+      { id: "rename", label: "Rename…", onClick: () => setRenaming({ path: node.path, isFolder: false }) },
+      { id: "delete", label: "Delete note", danger: true, onClick: () => setDeleting({ kind: "file", path: node.path }) },
+    ];
+  };
+
   const renderNode = (node: FileNode, depth: number) => {
     const isFolder = node.kind === "folder";
     const isOpen = expanded.has(node.path);
     const isActive = node.path === activeTab;
     const isRenaming = renaming?.path === node.path;
+    const isDragOver = dragOver === node.path;
+    const isDragging = dragPath === node.path;
 
     return (
       <div key={node.path || "__root"}>
         <div
           className={`group flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-1 text-sm ${
             isActive ? "bg-sb-active text-sb-text" : "text-sb-text hover:bg-sb-hover"
-          }`}
+          } ${isDragOver ? "ring-1 ring-sb-accent" : ""} ${isDragging ? "opacity-50" : ""}`}
           style={{ paddingLeft: 6 + depth * 14 }}
+          draggable={!isRenaming}
+          onDragStart={(e) => {
+            e.dataTransfer.setData(
+              "text/plain",
+              JSON.stringify({ path: node.path, kind: node.kind } satisfies DragPayload),
+            );
+            e.dataTransfer.effectAllowed = "move";
+            setDragPath(node.path);
+          }}
+          onDragEnd={() => {
+            setDragPath(null);
+            setDragOver(null);
+          }}
+          onDragOver={(e) => {
+            if (!isFolder || !dragPath || dragPath === node.path) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            e.stopPropagation();
+            setDragOver(node.path);
+          }}
+          onDragLeave={() => setDragOver((cur) => (cur === node.path ? null : cur))}
+          onDrop={(e) => {
+            if (isFolder) onFolderDrop(e, node.path);
+          }}
           onClick={() => {
             if (isFolder) toggle(node.path);
             else if (!isRenaming) openNote(node.path);
           }}
+          onContextMenu={(e) => setMenu(contextMenuStateFromEvent(e, contextItemsFor(node)))}
           title={node.path}
         >
           {isFolder ? (
@@ -198,6 +308,13 @@ export function FileExplorer() {
         className="min-h-0 flex-1 overflow-y-auto px-1 py-1"
         role="tree"
         aria-label="File explorer"
+        onDragOver={(e) => {
+          if (dragPath) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+          }
+        }}
+        onDrop={onRootDrop}
       >
         {tree.children?.map((child) => renderNode(child, 0))}
         {tree.children?.length === 0 && (
@@ -217,6 +334,8 @@ export function FileExplorer() {
           </button>
         </div>
       )}
+
+      <ContextMenu state={menu} onClose={() => setMenu(null)} />
 
       {deleting && (
         <ConfirmDialog
@@ -250,7 +369,7 @@ export function FileExplorer() {
               try {
                 const path = await vault.createNote(`${newNoteIn.folder}/${value}`);
                 openNote(path);
-                setExpanded((prev) => new Set(prev).add(newNoteIn.folder));
+                expandTo(newNoteIn.folder);
               } catch (e) {
                 setError(e instanceof Error ? e.message : String(e));
               } finally {
@@ -262,7 +381,7 @@ export function FileExplorer() {
         />
       )}
 
-      <NewFolderButton onCreated={(path) => setExpanded((prev) => new Set(prev).add(path))} />
+      <NewFolderButton onCreated={expandTo} />
     </div>
   );
 }

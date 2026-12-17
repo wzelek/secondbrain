@@ -279,6 +279,46 @@ async function main() {
     await page.keyboard.press("Enter");
     await sleep(200);
 
+    // --- context menus -----------------------------------------------------
+    // Right-click the "Smoke Test Note" row in the file explorer tree.
+    const treeRow = await page.evaluateHandle(() => {
+      const tree = document.querySelector('[aria-label="File explorer"]');
+      if (!tree) return null;
+      for (const row of tree.querySelectorAll(".group")) {
+        if ((row.textContent ?? "").includes("Smoke Test Note")) return row;
+      }
+      return null;
+    });
+    const hasTreeRow = await page.evaluate((el) => el !== null, treeRow);
+    check("explorer row located for context menu", hasTreeRow);
+    if (hasTreeRow) {
+      await treeRow.asElement().click({ button: "right" });
+      await sleep(150);
+      const menuText = await page.evaluate(
+        () => document.querySelector('[role="menu"]')?.textContent ?? "",
+      );
+      check("explorer context menu opens", menuText.includes("Rename") && menuText.includes("Delete note"));
+      await page.keyboard.press("Escape");
+      await sleep(100);
+      check(
+        "context menu closes on Escape",
+        await page.evaluate(() => !document.querySelector('[role="menu"]')),
+      );
+    }
+
+    // Right-click a tab.
+    const tab = await page.$('[role="tablist"] [role="tab"]');
+    if (tab) {
+      await tab.click({ button: "right" });
+      await sleep(150);
+      const tabMenu = await page.evaluate(
+        () => document.querySelector('[role="menu"]')?.textContent ?? "",
+      );
+      check("tab context menu opens", tabMenu.includes("Close others"));
+      await page.keyboard.press("Escape");
+      await sleep(100);
+    }
+
     // --- persistence across reload ------------------------------------------
     await page.reload({ waitUntil: "networkidle0" });
     await page.waitForSelector("aside", { timeout: 10000 });
