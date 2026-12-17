@@ -5,6 +5,27 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added (Milestone 2 — in progress)
+
+- Editor live-preview styling: CodeMirror decorations for wikilinks
+  (broken-link highlighting), embeds, per-level heading sizing and task-line
+  emphasis; pure, frontmatter-aware descriptor computation is unit-tested.
+- Markdown formatting shortcuts: Ctrl+B / Ctrl+I (bold/italic with toggle-off),
+  Ctrl+Enter (checklist toggle), Ctrl+Shift+H (heading level cycle); Enter list
+  continuation and checklist-marker preservation via @codemirror/lang-markdown.
+- File explorer drag & drop: move notes/folders onto a folder or to the vault
+  root, with collision-safe vault renames; covered by a CDP-driven E2E test.
+- Right-click context menus: reusable component; explorer rows (open / new note
+  / rename / delete) and tabs (close / close others / close to the right).
+
+### Fixed
+
+- Empty folders rendered as files (buildTree marked only intermediate path
+  segments as folders), which broke drag & drop targets, folder context menus
+  and folder clicks. buildTree now accepts a folders set.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added

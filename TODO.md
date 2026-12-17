@@ -84,21 +84,29 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 
 ---
 
-## Milestone 2 — Editor depth & vault management (PHASE 3+4 remainder) — NEXT
+## Milestone 2 — Editor depth & vault management (PHASE 3+4 remainder) — IN PROGRESS
 
-- [ ] Live Preview mode in editor (wikilink/heading decorations inside CodeMirror,
-      like Obsidian's live preview) instead of source-mode-only editing
-- [ ] Markdown formatting shortcuts (Ctrl+B bold, Ctrl+I italic, link wrapping,
-      toggle checklist, continue lists)
-- [ ] Drag & drop organization in file explorer (move notes/folders)
-- [ ] Right-click context menus (explorer rows, tabs, editor, preview links)
+- [x] Live Preview styling in editor (wikilink/embed/heading/task decorations
+      inside CodeMirror). Note: enhances the source in place (markers stay
+      visible, Obsidian-style); full WYSIWYG marker-hiding not implemented.
+- [x] Markdown formatting shortcuts (Ctrl+B bold, Ctrl+I italic, Ctrl+Enter
+      checklist toggle, Ctrl+Shift+H heading cycle; Enter list continuation &
+      checklist-marker preservation via @codemirror/lang-markdown; wikilink
+      wrap helper)
+- [x] Drag & drop organization in file explorer (move notes/folders onto a
+      folder, or to root; CDP-driven E2E coverage)
+- [x] Right-click context menus (explorer rows: open/new note/rename/delete;
+      tabs: close/close others/close to the right). Editor & preview-link menus
+      still pending.
 - [ ] Attachment management (insert/upload images, `![[image.png]]` rendering
       via object URLs)
 - [ ] Import: markdown folder / existing vault (File System Access API)
 - [ ] Export note / vault to downloadable .md
 - [ ] File recovery (snapshots of recent writes) & version history
 - [ ] Unlinked mentions detection & panel
-- [ ] External filesystem change detection (File System Access API polling)
+- [ ] Editor & preview-link context menus
+- [ ] External filesystem change detection (File System Access API polling) —
+      deferred to Milestone 7 (desktop/filesystem adapter)
 
 ## Milestone 3 — Knowledge graph (PHASE 7)
 
