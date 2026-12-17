@@ -166,7 +166,19 @@ describe("VaultService folders", () => {
     await vault.createFolder("Projects");
     expect(vault.folders()).toContain("Projects");
     const tree = vault.fileTree();
-    expect(tree.children?.map((c) => c.name)).toContain("Projects");
+    const projects = tree.children?.find((c) => c.name === "Projects");
+    expect(projects).toBeDefined();
+    expect(projects?.kind).toBe("folder");
+    expect(projects?.children).toEqual([]);
+  });
+
+  it("renders empty folders as folders, distinct from notes", async () => {
+    const vault = await makeVault({ "Note.md": "x" });
+    await vault.createFolder("Empty");
+    const tree = vault.fileTree();
+    const byName = Object.fromEntries((tree.children ?? []).map((c) => [c.name, c.kind]));
+    expect(byName["Empty"]).toBe("folder");
+    expect(byName["Note.md"]).toBe("file");
   });
 
   it("derives folders from file paths", async () => {

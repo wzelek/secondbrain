@@ -38,6 +38,83 @@ function findChrome() {
 }
 const chromePath = findChrome() ?? "/usr/bin/google-chrome";
 
+/**
+ * Performs an HTML5 drag & drop between two file-explorer rows using CDP drag
+ * interception. Resolves quickly (returns false) if the drag cannot start.
+ */
+async function cdpDragDrop(page, sourceText, targetText, timeoutMs = 5000) {
+  const client = await page.createCDPSession();
+  try {
+    await client.send("Input.setInterceptDrags", { enabled: true });
+    const boxOf = async (text) => {
+      const h = await page.evaluateHandle((t) => {
+        const tree = document.querySelector('[aria-label="File explorer"]');
+        if (!tree) return null;
+        for (const row of tree.querySelectorAll(".group")) {
+          if ((row.textContent ?? "").includes(t)) return row;
+        }
+        return null;
+      }, text);
+      const el = h.asElement();
+      return el ? el.boundingBox() : null;
+    };
+    const sb = await boxOf(sourceText);
+    const tb = await boxOf(targetText);
+    if (!sb || !tb) return false;
+    const sx = sb.x + sb.width / 2;
+    const sy = sb.y + sb.height / 2;
+    const tx = tb.x + tb.width / 2;
+    const ty = tb.y + tb.height / 2;
+
+    const intercepted = new Promise((resolve) => client.once("Input.dragIntercepted", resolve));
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mousePressed", x: sx, y: sy, button: "left", buttons: 1, clickCount: 1,
+    });
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved", x: sx + 5, y: sy + 5, button: "left", buttons: 1,
+    });
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mouseMoved", x: tx, y: ty, button: "left", buttons: 1,
+    });
+    const ev = await Promise.race([
+      intercepted,
+      new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs)),
+    ]);
+    if (!ev) return false;
+    await client.send("Input.dispatchDragEvent", { type: "dragEnter", x: tx, y: ty, data: ev.data });
+    await client.send("Input.dispatchDragEvent", { type: "dragOver", x: tx, y: ty, data: ev.data });
+    await client.send("Input.dispatchDragEvent", { type: "drop", x: tx, y: ty, data: ev.data });
+    await client.send("Input.dispatchMouseEvent", {
+      type: "mouseReleased", x: tx, y: ty, button: "left",
+    });
+    return true;
+  } finally {
+    try {
+      await client.send("Input.setInterceptDrags", { enabled: false });
+    } catch {
+      /* session may be gone */
+    }
+    await client.detach();
+  }
+}
+
+/** True when the source row is nested inside the target folder row. */
+async function isNestedIn(page, sourceText, targetText) {
+  return page.evaluate(
+    ([src, dst]) => {
+      const tree = document.querySelector('[aria-label="File explorer"]');
+      if (!tree) return false;
+      const rows = Array.from(tree.querySelectorAll(".group"));
+      const dstRow = rows.find((r) => (r.textContent ?? "").includes(dst));
+      const srcRow = rows.find((r) => (r.textContent ?? "").includes(src));
+      if (!dstRow || !srcRow) return false;
+      const wrapper = dstRow.parentElement;
+      return Boolean(wrapper && wrapper.contains(srcRow));
+    },
+    [sourceText, targetText],
+  );
+}
+
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -77,6 +154,36 @@ async function serve() {
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Clicks the first button whose text includes `text`. */
+async function clickButtonByText(page, text) {
+  for (const b of await page.$$("button")) {
+    const t = await b.evaluate((el) => el.textContent ?? "");
+    if (t.includes(text)) {
+      await b.click();
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Fills the shared prompt dialog and submits it. */
+async function createViaPrompt(page, name, submitText) {
+  await page.waitForSelector("#sb-prompt-input");
+  await page.evaluate(() => {
+    const i = document.querySelector("#sb-prompt-input");
+    i.value = "";
+    i.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.type("#sb-prompt-input", name);
+  for (const b of await page.$$("button")) {
+    const t = await b.evaluate((el) => el.textContent ?? "");
+    if (t.trim() === submitText) {
+      await b.click();
+      return;
+    }
+  }
+}
 
 async function main() {
   const targetUrl = process.env.TARGET_URL ?? null;
@@ -318,6 +425,22 @@ async function main() {
       await page.keyboard.press("Escape");
       await sleep(100);
     }
+
+    // --- drag & drop -------------------------------------------------------
+    // Create a note and a folder, then drag the note onto the folder.
+    await clickButtonByText(page, "New note");
+    await createViaPrompt(page, "DND Src", "Create");
+    await sleep(300);
+    await clickButtonByText(page, "New folder");
+    await createViaPrompt(page, "DND Dst", "Create");
+    await sleep(300);
+    const dragged = await cdpDragDrop(page, "DND Src", "DND Dst");
+    check("drag gesture completed", dragged);
+    await sleep(500);
+    check(
+      "dropped note moved into folder",
+      await isNestedIn(page, "DND Src", "DND Dst"),
+    );
 
     // --- persistence across reload ------------------------------------------
     await page.reload({ waitUntil: "networkidle0" });

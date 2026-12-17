@@ -111,8 +111,13 @@ export function compareNodes(a: FileNode, b: FileNode): number {
   return a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
 }
 
-/** Builds a tree from a flat list of file paths. Folders are implicit. */
-export function buildTree(paths: readonly string[]): FileNode {
+/**
+ * Builds a tree from a flat list of paths. Intermediate segments become
+ * implicit folders. `folders` (optional) lists paths that are folders even
+ * when they are leaves (e.g. empty folders with no files beneath them) —
+ * those are rendered as folder nodes instead of files.
+ */
+export function buildTree(paths: readonly string[], folders?: ReadonlySet<string>): FileNode {
   const root: FileNode = { name: "", path: "", kind: "folder", children: [] };
   for (const path of paths) {
     const segments = path.split("/");
@@ -127,9 +132,21 @@ export function buildTree(paths: readonly string[]): FileNode {
       node = child;
     }
     const name = segments[segments.length - 1];
-    if (!node.children!.some((c) => c.name === name)) {
-      node.children!.push({ name, path, kind: "file" });
+    const existing = node.children!.find((c) => c.name === name);
+    if (existing) {
+      // Promote an existing file leaf to a folder if it is a known folder.
+      if (folders?.has(path) && existing.kind === "file") {
+        existing.kind = "folder";
+        existing.children = existing.children ?? [];
+      }
+      continue;
     }
+    const isFolderLeaf = folders?.has(path) ?? false;
+    node.children!.push(
+      isFolderLeaf
+        ? { name, path, kind: "folder", children: [] }
+        : { name, path, kind: "file" },
+    );
   }
   sortTree(root);
   return root;

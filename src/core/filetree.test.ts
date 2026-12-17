@@ -143,4 +143,33 @@ describe("buildTree", () => {
     const paths = ["a/1.md", "a/b/2.md", "c/3.md"];
     expect(descendantPaths(paths, "a").sort()).toEqual(["a/1.md", "a/b/2.md"]);
   });
+
+  it("renders an empty folder as a folder when listed in folders", () => {
+    const root = buildTree(["Box"], new Set(["Box"]));
+    const box = root.children?.find((c) => c.name === "Box");
+    expect(box?.kind).toBe("folder");
+    expect(box?.children).toEqual([]);
+  });
+
+  it("renders a leaf not in folders as a file", () => {
+    const root = buildTree(["Note.md", "Box"], new Set(["Box"]));
+    const note = root.children?.find((c) => c.name === "Note.md");
+    const box = root.children?.find((c) => c.name === "Box");
+    expect(note?.kind).toBe("file");
+    expect(box?.kind).toBe("folder");
+  });
+
+  it("merges an empty-folder leaf with an existing folder from file paths", () => {
+    // "Box" is both an (empty-folder) leaf and the parent of a file.
+    const root = buildTree(["Box/x.md", "Box"], new Set(["Box"]));
+    const boxes = root.children?.filter((c) => c.name === "Box");
+    expect(boxes).toHaveLength(1);
+    expect(boxes?.[0].kind).toBe("folder");
+    expect(boxes?.[0].children?.map((c) => c.name)).toEqual(["x.md"]);
+  });
+
+  it("without a folders set, every leaf is a file (back-compat)", () => {
+    const root = buildTree(["Box"]);
+    expect(root.children?.find((c) => c.name === "Box")?.kind).toBe("file");
+  });
 });

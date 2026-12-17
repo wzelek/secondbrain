@@ -170,7 +170,7 @@ export class VaultService {
   }
 
   fileTree(): FileNode {
-    return buildTree([...this.files, ...this.emptyFolders]);
+    return buildTree([...this.files, ...this.emptyFolders], new Set(this.folders()));
   }
 
   // -------------------------------------------------------------- mutations
