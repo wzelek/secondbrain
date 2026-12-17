@@ -409,3 +409,37 @@ describe("VaultService attachments", () => {
     expect(path).toBe("attachments/bad_name_.png");
   });
 });
+
+describe("VaultService graph data", () => {
+  it("builds nodes and resolved-link edges", async () => {
+    const vault = await makeVault({
+      "A.md": "links to [[B]] and [[C]]",
+      "B.md": "back to [[A]]",
+      "C.md": "no links",
+    });
+    const graph = vault.getGraphData();
+    const ids = graph.nodes.map((n) => n.id).sort();
+    expect(ids).toEqual(["A.md", "B.md", "C.md"]);
+    // A→B, A→C, B→A resolve; the A↔B pair collapses to one undirected edge.
+    expect(graph.edges).toHaveLength(2); // {A,B} and {A,C}
+    const byId = Object.fromEntries(graph.nodes.map((n) => [n.id, n]));
+    expect(byId["A.md"].degree).toBe(2);
+    expect(byId["C.md"].degree).toBe(1);
+  });
+
+  it("marks notes without links as orphans", async () => {
+    const vault = await makeVault({ "Solo.md": "alone", "A.md": "[[Solo]]" });
+    const graph = vault.getGraphData();
+    const byId = Object.fromEntries(graph.nodes.map((n) => [n.id, n]));
+    expect(byId["Solo.md"].orphan).toBe(false); // linked from A
+    expect(byId["A.md"].orphan).toBe(false);
+  });
+
+  it("excludes attachments and broken links from the graph", async () => {
+    const vault = await makeVault({ "A.md": "goes [[Nowhere]]", "img.png": "x" });
+    const graph = vault.getGraphData();
+    expect(graph.nodes.map((n) => n.id)).toEqual(["A.md"]);
+    expect(graph.edges).toHaveLength(0); // [[Nowhere]] is broken
+    expect(graph.nodes[0].orphan).toBe(true);
+  });
+});

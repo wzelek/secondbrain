@@ -11,6 +11,7 @@
 import { buildLinkIndex, resolveLink, type LinkIndex, type NoteIndexEntry } from "./linkindex.js";
 import { SearchIndex } from "./search.js";
 import { findUnlinkedMentions, type UnlinkedMention } from "./mentions.js";
+import { buildGraphData, type GraphData, type RawEdge } from "./graph.js";
 import {
   baseName,
   buildTree,
@@ -242,6 +243,23 @@ export class VaultService {
       (entry?.outgoing ?? []).map((l) => l.resolved).filter((p): p is string => p !== null),
     );
     return findUnlinkedMentions(path, content, this.notes, linkedPaths);
+  }
+
+  /**
+   * Builds knowledge-graph data (nodes = notes, edges = resolved wikilinks)
+   * from the current link index. Used by the graph view.
+   */
+  getGraphData(): GraphData {
+    const paths = this.notePaths();
+    const edges: RawEdge[] = [];
+    const tagsByPath = new Map<string, string[]>();
+    for (const [path, entry] of this.linkIndex.notes) {
+      tagsByPath.set(path, entry.tags);
+      for (const link of entry.outgoing) {
+        if (link.resolved !== null) edges.push({ from: path, to: link.resolved });
+      }
+    }
+    return buildGraphData(paths, edges, tagsByPath);
   }
 
   get linkIndexData(): LinkIndex {

@@ -541,6 +541,34 @@ async function main() {
     }
     await rm(pngPath, { force: true });
 
+    // --- knowledge graph ---------------------------------------------------
+    const graphBtn = await page.$('[aria-label="Open knowledge graph"]');
+    check("graph button exists", graphBtn !== null);
+    if (graphBtn) {
+      await graphBtn.click();
+      await sleep(800); // lazy chunk + layout
+      check(
+        "graph modal opens",
+        await page.evaluate(() =>
+          Boolean(document.querySelector('[aria-label="Knowledge graph"]')),
+        ),
+      );
+      check(
+        "graph canvas renders",
+        await page.evaluate(() => Boolean(document.querySelector("[data-graph-view] canvas"))),
+      );
+      const graphText = await page.evaluate(
+        () => document.querySelector('[aria-label="Knowledge graph"]')?.textContent ?? "",
+      );
+      check("graph shows note/link counts", /\d+ notes · \d+ links/.test(graphText));
+      await page.keyboard.press("Escape");
+      await sleep(250);
+      check(
+        "graph modal closes on Escape",
+        await page.evaluate(() => !document.querySelector('[aria-label="Knowledge graph"]')),
+      );
+    }
+
     // --- persistence across reload ------------------------------------------
     await page.reload({ waitUntil: "networkidle0" });
     await page.waitForSelector("aside", { timeout: 10000 });

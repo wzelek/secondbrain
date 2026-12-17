@@ -46,6 +46,9 @@ interface AppState extends PersistedSlice {
   /** Incremented whenever the vault emits note-changed, so editors can react. */
   vaultVersion: number;
 
+  /** Whether the full-screen knowledge graph is open. */
+  graphOpen: boolean;
+
   editorStatus: EditorStatus;
 
   // actions
@@ -54,6 +57,9 @@ interface AppState extends PersistedSlice {
   closeTab(path: string): void;
   setActiveTab(path: string): void;
   reorderTabs(from: number, to: number): void;
+
+  openGraph(): void;
+  closeGraph(): void;
 
   setTheme(theme: Theme): void;
   toggleTheme(): void;
@@ -91,6 +97,7 @@ export const useAppStore = create<AppState>()(
       openTabs: [],
       activeTab: null,
       vaultVersion: 0,
+      graphOpen: false,
       editorStatus: initialStatus,
 
       initVault: async (vault) => {
@@ -138,6 +145,9 @@ export const useAppStore = create<AppState>()(
         tabs.splice(Math.max(0, Math.min(to, tabs.length)), 0, moved);
         set({ openTabs: tabs });
       },
+
+      openGraph: () => set({ graphOpen: true }),
+      closeGraph: () => set({ graphOpen: false }),
 
       setTheme: (theme) => set({ theme }),
       toggleTheme: () => set((s) => ({ theme: s.theme === "dark" ? "light" : "dark" })),

@@ -15,6 +15,7 @@ import {
   UploadIcon,
   FolderInputIcon,
   PaperclipIcon,
+  GraphIcon,
   XIcon,
 } from "./icons.js";
 
@@ -22,6 +23,7 @@ export function LeftSidebar() {
   const vault = useAppStore((s) => s.vault);
   const vaultVersion = useAppStore((s) => s.vaultVersion);
   const openNote = useAppStore((s) => s.openNote);
+  const openGraph = useAppStore((s) => s.openGraph);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -121,6 +123,15 @@ export function LeftSidebar() {
             vault: default · {vault.noteCount()} notes · {vault.adapterKind}
           </div>
         </div>
+        <button
+          type="button"
+          onClick={openGraph}
+          title="Open knowledge graph"
+          aria-label="Open knowledge graph"
+          className="ml-auto rounded-md border border-sb-border p-1.5 text-sb-muted hover:bg-sb-hover hover:text-sb-text"
+        >
+          <GraphIcon size={15} />
+        </button>
       </div>
 
       <div className="flex items-center gap-1 px-2 py-1.5">

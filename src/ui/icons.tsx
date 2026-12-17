@@ -98,6 +98,17 @@ export const PaperclipIcon = (props: IconProps = {}) =>
     props,
   );
 
+export const GraphIcon = (props: IconProps = {}) =>
+  svg(
+    <>
+      <circle cx="5" cy="6" r="2.5" />
+      <circle cx="19" cy="9" r="2.5" />
+      <circle cx="9" cy="18" r="2.5" />
+      <path d="m7.2 7.3 9.4 1.2M16.9 10.8l-6 5.4M7.4 16.2 6 8.4" />
+    </>,
+    props,
+  );
+
 export const XIcon = (props: IconProps = {}) => svg(<path d="M18 6 6 18M6 6l12 12" />, props);
 
 export const MoonIcon = (props: IconProps = {}) =>

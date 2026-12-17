@@ -8,6 +8,7 @@ import { useAppStore } from "./state/store.js";
 import { CommandPalette } from "./ui/CommandPalette.js";
 import { EditorArea } from "./ui/EditorArea.js";
 import { flushEditor, getEditorView } from "./ui/EditorPane.js";
+import { GraphModal } from "./ui/GraphModal.js";
 import { LeftSidebar } from "./ui/LeftSidebar.js";
 import { RightSidebar } from "./ui/RightSidebar.js";
 import { StatusBar } from "./ui/StatusBar.js";
@@ -136,6 +137,7 @@ export default function App() {
       </div>
       <StatusBar />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <GraphModal />
     </div>
   );
 }

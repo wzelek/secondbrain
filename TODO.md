@@ -116,12 +116,17 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 - [ ] External filesystem change detection (File System Access API polling) —
       deferred to Milestone 7 (desktop/filesystem adapter)
 
-## Milestone 3 — Knowledge graph (PHASE 7)
+## Milestone 3 — Knowledge graph (PHASE 7) — IN PROGRESS (core done)
 
-- [ ] Graph view (Cytoscape.js or Sigma.js): global + local graphs
-- [ ] Zoom/pan/drag, node size by connections, click-to-open, highlight neighbors
-- [ ] Filtering: tags, folders, orphan notes, broken links; configurable colors
-- [ ] Auto-update from link index; performance target: thousands of nodes
+- [x] Graph view (Cytoscape.js, lazy-loaded/code-split): full-screen overlay
+      opened from the sidebar button or the palette ("Open knowledge graph").
+- [x] Zoom / pan / drag (cytoscape built-ins), node size by connection count,
+      click-to-open, active-note highlighting with neighborhood fade.
+- [x] Auto-update from the link index (rebuilds on vault changes).
+- [x] Basic filtering: note-name search + hide-orphans toggle.
+- [ ] Advanced filtering: by tag, by folder, broken links; configurable colors.
+- [ ] "Local graph" mode (ego graph of the current note) as a distinct view.
+- [ ] Performance validation at 1k / 10k / 50k nodes (cose layout tuning).
 
 ## Milestone 4 — Search & indexing depth (PHASE 6 remainder)
 

@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Context menus everywhere: editor (bold / italic / strikethrough / code /
   heading / checklist / wikilink actions) and preview links (open / create /
   open-in-new-tab / copy link text), on top of the explorer and tab menus.
+- Knowledge graph (Milestone 3, core): Cytoscape.js full-screen view (lazy
+  loaded) of notes as nodes and resolved wikilinks as edges; node size by
+  connection count, click-to-open, active-note neighborhood highlight,
+  note-search + hide-orphans filters, auto-rebuild on vault changes.
 
 ### Fixed
 
