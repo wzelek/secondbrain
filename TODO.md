@@ -98,12 +98,17 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 - [x] Right-click context menus (explorer rows: open/new note/rename/delete;
       tabs: close/close others/close to the right). Editor & preview-link menus
       still pending.
+- [x] Import: markdown files and whole folders (file input + webkitdirectory,
+      sub-path preserving). File System Access API not used (broader browser
+      support); folder *watching* still deferred to Milestone 7.
+- [x] Export: active note downloads as .md (palette command + explorer menu).
+      Whole-vault export (zip) not implemented.
+- [x] File recovery / version history: capped per-note snapshots persisted in
+      adapter metadata, restore dialog, undoable restores, carried over on
+      rename.
+- [x] Unlinked mentions: word-boundary detector + right-sidebar panel.
 - [ ] Attachment management (insert/upload images, `![[image.png]]` rendering
       via object URLs)
-- [ ] Import: markdown folder / existing vault (File System Access API)
-- [ ] Export note / vault to downloadable .md
-- [ ] File recovery (snapshots of recent writes) & version history
-- [ ] Unlinked mentions detection & panel
 - [ ] Editor & preview-link context menus
 - [ ] External filesystem change detection (File System Access API polling) —
       deferred to Milestone 7 (desktop/filesystem adapter)

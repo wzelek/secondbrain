@@ -18,13 +18,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - File explorer drag & drop: move notes/folders onto a folder or to the vault
   root, with collision-safe vault renames; covered by a CDP-driven E2E test.
 - Right-click context menus: reusable component; explorer rows (open / new note
-  / rename / delete) and tabs (close / close others / close to the right).
+  / rename / delete / export) and tabs (close / close others / close to the right).
+- Unlinked mentions: word-boundary, case-insensitive detector with a
+  right-sidebar panel (click to open the mentioned note).
+- Import: markdown files and whole folders (file input + `webkitdirectory`),
+  preserving sub-path structure; palette command + sidebar buttons.
+- Export: the active note downloads as a `.md` file (palette command + explorer
+  context menu).
+- Version history / file recovery: capped per-note snapshots persisted in
+  adapter metadata, a restore dialog, undoable restores, and history carried
+  over on rename / dropped on delete.
 
 ### Fixed
 
 - Empty folders rendered as files (buildTree marked only intermediate path
   segments as folders), which broke drag & drop targets, folder context menus
   and folder clicks. buildTree now accepts a folders set.
+- Command palette dialogs (new note / rename / delete / version history) never
+  appeared: `onClose()` unmounted the palette before `setPending` could render
+  them. The palette is now always mounted and controlled by an `open` prop, with
+  dialogs and an error toast rendering independently of the search overlay.
 
 ## [0.1.0] - 2026-12-16
 
