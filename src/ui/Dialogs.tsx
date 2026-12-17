@@ -1,6 +1,7 @@
 /** Modal dialogs: confirm + single-line prompt. Shared by explorer and palette. */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { VersionSnapshot } from "../core/vault.js";
 
 interface ModalProps {
   title: string;
@@ -140,6 +141,63 @@ export function PromptDialog({
           disabled={value.trim().length === 0}
         >
           {submitLabel}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+interface HistoryDialogProps {
+  path: string;
+  versions: VersionSnapshot[];
+  onRestore: (ts: number) => void;
+  onClose: () => void;
+}
+
+/** Lists previous versions of a note with restore actions (newest first). */
+export function HistoryDialog({ path, versions, onRestore, onClose }: HistoryDialogProps) {
+  const ordered = [...versions].sort((a, b) => b.ts - a.ts);
+  return (
+    <Modal title={`Version history — ${path}`} onClose={onClose}>
+      {ordered.length === 0 ? (
+        <div className="py-2 text-sm text-sb-muted">
+          No previous versions yet. Versions are captured automatically as you edit.
+        </div>
+      ) : (
+        <ul className="max-h-72 space-y-1 overflow-y-auto">
+          {ordered.map((v) => {
+            const firstLine = v.content.split("\n").find((l) => l.trim().length > 0) ?? "";
+            const preview = firstLine.length > 70 ? `${firstLine.slice(0, 70)}…` : firstLine;
+            return (
+              <li
+                key={v.ts}
+                className="flex items-center gap-2 rounded-md border border-sb-border px-2 py-1.5"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs text-sb-muted">
+                    {new Date(v.ts).toLocaleString()}
+                  </div>
+                  <div className="truncate text-sm">{preview || "(empty)"}</div>
+                </div>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-md border border-sb-border px-2 py-1 text-xs hover:bg-sb-hover"
+                  onClick={() => onRestore(v.ts)}
+                >
+                  Restore
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <div className="mt-4 flex justify-end">
+        <button
+          type="button"
+          className="rounded-md border border-sb-border px-3 py-1.5 text-sm hover:bg-sb-hover"
+          onClick={onClose}
+        >
+          Close
         </button>
       </div>
     </Modal>

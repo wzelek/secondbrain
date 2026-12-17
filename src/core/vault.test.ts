@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MemoryAdapter } from "../storage/memory.js";
 import { VaultError, VaultService } from "./vault.js";
 
@@ -258,5 +258,105 @@ describe("VaultService persistence", () => {
     await reloaded.load();
     expect(reloaded.readNote("A.md")).toBe("persisted content");
     expect(reloaded.folders()).toContain("F");
+  });
+
+  it("round-trips version history through the adapter", async () => {
+    const adapter = new MemoryAdapter();
+    const vault = new VaultService(adapter);
+    await vault.load();
+    await vault.writeNote("A.md", "v1");
+    await vault.writeNote("A.md", "v2");
+
+    const reloaded = new VaultService(adapter);
+    await reloaded.load();
+    const history = reloaded.getHistory("A.md");
+    expect(history).toHaveLength(1);
+    expect(history[0].content).toBe("v1");
+  });
+});
+
+describe("VaultService version history", () => {
+  it("snapshots previous content on change", async () => {
+    const vault = await makeVault({ "A.md": "v1" });
+    await vault.writeNote("A.md", "v2");
+    const history = vault.getHistory("A.md");
+    expect(history).toHaveLength(1);
+    expect(history[0].content).toBe("v1");
+  });
+
+  it("does not snapshot no-op writes", async () => {
+    const vault = await makeVault({ "A.md": "v1" });
+    await vault.writeNote("A.md", "v1"); // same content
+    expect(vault.getHistory("A.md")).toHaveLength(0);
+  });
+
+  it("does not snapshot consecutive identical versions", async () => {
+    const vault = await makeVault({ "A.md": "v1" });
+    await vault.writeNote("A.md", "v2");
+    await vault.writeNote("A.md", "v2"); // no change second time
+    expect(vault.getHistory("A.md")).toHaveLength(1);
+  });
+
+  it("caps history and drops the oldest", async () => {
+    let now = 1000;
+    const spy = vi.spyOn(Date, "now").mockImplementation(() => now);
+    try {
+      const vault = await makeVault({ "A.md": "v0" });
+      for (let i = 1; i <= 15; i++) {
+        now += 1000;
+        await vault.writeNote("A.md", `v${i}`);
+      }
+      const history = vault.getHistory("A.md");
+      expect(history).toHaveLength(10); // HISTORY_CAP
+      // Oldest kept should be v6 (v0..v5 snapshot-able, capped to last 10).
+      expect(history[0].content).toBe("v5");
+      expect(history[history.length - 1].content).toBe("v14");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("restores a previous version", async () => {
+    const vault = await makeVault({ "A.md": "original" });
+    await vault.writeNote("A.md", "changed");
+    const history = vault.getHistory("A.md");
+    expect(history).toHaveLength(1);
+    await vault.restoreVersion("A.md", history[0].ts);
+    expect(vault.readNote("A.md")).toBe("original");
+  });
+
+  it("restore is undoable (snapshots current before restoring)", async () => {
+    const vault = await makeVault({ "A.md": "original" });
+    await vault.writeNote("A.md", "changed");
+    const first = vault.getHistory("A.md")[0];
+    await vault.restoreVersion("A.md", first.ts); // back to "original"
+    // Now content is "original"; the "changed" version was snapshotted on restore.
+    const history = vault.getHistory("A.md");
+    expect(history.some((v) => v.content === "changed")).toBe(true);
+  });
+
+  it("throws for missing history or version", async () => {
+    const vault = await makeVault({ "A.md": "x" });
+    await expect(vault.restoreVersion("A.md", 123)).rejects.toThrow(VaultError);
+    await vault.writeNote("A.md", "y");
+    await expect(vault.restoreVersion("A.md", 999999)).rejects.toThrow(VaultError);
+  });
+
+  it("drops history when the note is deleted", async () => {
+    const vault = await makeVault({ "A.md": "v1" });
+    await vault.writeNote("A.md", "v2");
+    expect(vault.getHistory("A.md")).toHaveLength(1);
+    await vault.deleteNote("A.md");
+    expect(vault.getHistory("A.md")).toHaveLength(0);
+  });
+
+  it("carries history over on rename", async () => {
+    const vault = await makeVault({ "A.md": "v1" });
+    await vault.writeNote("A.md", "v2");
+    expect(vault.getHistory("A.md")).toHaveLength(1);
+    await vault.renameNote("A.md", "B.md");
+    expect(vault.getHistory("A.md")).toHaveLength(0);
+    expect(vault.getHistory("B.md")).toHaveLength(1);
+    expect(vault.getHistory("B.md")[0].content).toBe("v1");
   });
 });

@@ -8,7 +8,7 @@ import { useAppStore } from "../state/store.js";
 import type { SearchHit } from "../core/search.js";
 import { FileExplorer } from "./FileExplorer.js";
 import { PromptDialog } from "./Dialogs.js";
-import { PlusIcon, SearchIcon, XIcon } from "./icons.js";
+import { PlusIcon, SearchIcon, UploadIcon, FolderInputIcon, XIcon } from "./icons.js";
 
 export function LeftSidebar() {
   const vault = useAppStore((s) => s.vault);
@@ -19,7 +19,38 @@ export function LeftSidebar() {
   const [query, setQuery] = useState("");
   const [newNoteOpen, setNewNoteOpen] = useState(false);
   const [newNoteError, setNewNoteError] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  /** Imports markdown files, preserving sub-path structure for folder imports. */
+  const importFiles = async (fileList: FileList | null, fromFolder: boolean) => {
+    if (!fileList || !vault) return;
+    setImportError(null);
+    let imported = 0;
+    try {
+      for (const file of Array.from(fileList)) {
+        if (!/\.(md|markdown)$/i.test(file.name)) continue;
+        const relative = fromFolder && file.webkitRelativePath ? file.webkitRelativePath : file.name;
+        const parts = relative.split("/").filter((p) => p.length > 0);
+        // For folder imports, drop the selected top-level folder so its
+        // contents land at the vault root (Obsidian behaviour).
+        const pathParts = fromFolder && parts.length > 1 ? parts.slice(1) : parts;
+        if (pathParts.length === 0) continue;
+        const target = pathParts.join("/").replace(/\.markdown$/i, ".md");
+        const content = await file.text();
+        const actual = await vault.createNote(target);
+        await vault.writeNote(actual, content);
+        imported++;
+      }
+      if (imported > 0) {
+        useAppStore.getState().setLoadError(null);
+      }
+    } catch (e) {
+      setImportError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const results = useMemo<SearchHit[]>(() => {
     // vaultVersion is the mutation signal for the in-place vault object.
@@ -77,7 +108,50 @@ export function LeftSidebar() {
         >
           <SearchIcon size={14} />
         </button>
+        <button
+          type="button"
+          className="rounded-md border border-sb-border p-1.5 text-sb-muted hover:bg-sb-hover hover:text-sb-text"
+          onClick={() => fileInputRef.current?.click()}
+          title="Import Markdown files"
+          aria-label="Import Markdown files"
+        >
+          <UploadIcon size={14} />
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-sb-border p-1.5 text-sb-muted hover:bg-sb-hover hover:text-sb-text"
+          onClick={() => folderInputRef.current?.click()}
+          title="Import a folder of Markdown files"
+          aria-label="Import folder"
+        >
+          <FolderInputIcon size={14} />
+        </button>
       </div>
+
+      {/* Hidden inputs backing the import buttons (also triggered from the palette). */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".md,.markdown,text/markdown"
+        multiple
+        data-action="import-files"
+        className="hidden"
+        onChange={(e) => {
+          void importFiles(e.target.files, false);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        className="hidden"
+        {...({ webkitdirectory: "", directory: "" } as Record<string, string>)}
+        onChange={(e) => {
+          void importFiles(e.target.files, true);
+          e.target.value = "";
+        }}
+      />
 
       {searchOpen && (
         <div className="border-b border-sb-border px-2 pb-2">
@@ -138,6 +212,15 @@ export function LeftSidebar() {
       {newNoteError && (
         <div className="border-t border-sb-border px-3 py-2 text-xs text-sb-danger" role="alert">
           {newNoteError}
+        </div>
+      )}
+
+      {importError && (
+        <div className="border-t border-sb-border px-3 py-2 text-xs text-sb-danger" role="alert">
+          {importError}
+          <button type="button" className="ml-2 underline" onClick={() => setImportError(null)}>
+            dismiss
+          </button>
         </div>
       )}
 

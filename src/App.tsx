@@ -135,7 +135,7 @@ export default function App() {
         )}
       </div>
       <StatusBar />
-      {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} />}
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
     </div>
   );
 }

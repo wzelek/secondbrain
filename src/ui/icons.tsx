@@ -72,6 +72,26 @@ export const SearchIcon = (props: IconProps = {}) =>
     props,
   );
 
+export const UploadIcon = (props: IconProps = {}) =>
+  svg(
+    <>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="m17 8-5-5-5 5" />
+      <path d="M12 3v12" />
+    </>,
+    props,
+  );
+
+export const FolderInputIcon = (props: IconProps = {}) =>
+  svg(
+    <>
+      <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+      <path d="M12 10v6" />
+      <path d="m9 13 3 3 3-3" />
+    </>,
+    props,
+  );
+
 export const XIcon = (props: IconProps = {}) => svg(<path d="M18 6 6 18M6 6l12 12" />, props);
 
 export const MoonIcon = (props: IconProps = {}) =>

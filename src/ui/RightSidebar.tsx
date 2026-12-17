@@ -29,6 +29,10 @@ export function RightSidebar() {
     () => (content !== null ? parseFrontmatter(content) : null),
     [content],
   );
+  const mentions = useMemo(() => {
+    void vaultVersion;
+    return vault && activeTab ? vault.unlinkedMentions(activeTab) : [];
+  }, [vault, activeTab, vaultVersion]);
 
   if (!vault) return null;
 
@@ -77,6 +81,30 @@ export function RightSidebar() {
                 </li>
               );
             })}
+          </ul>
+        )}
+      </Section>
+
+      <Section title="Unlinked mentions" icon={<LinkIcon size={13} />}>
+        {activeTab === null ? (
+          <Empty hint="Open a note to see unlinked mentions." />
+        ) : mentions.length === 0 ? (
+          <Empty hint="No unlinked mentions." />
+        ) : (
+          <ul className="space-y-1">
+            {mentions.map((m) => (
+              <li key={m.path}>
+                <button
+                  type="button"
+                  className="block w-full rounded-md px-2 py-1.5 text-left hover:bg-sb-hover"
+                  onClick={() => openNote(m.path)}
+                  title={`Open ${m.path}`}
+                >
+                  <span className="block truncate text-xs font-medium">{m.title}</span>
+                  <span className="block truncate text-[11px] text-sb-muted">{m.snippet}</span>
+                </button>
+              </li>
+            ))}
           </ul>
         )}
       </Section>

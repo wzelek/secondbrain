@@ -11,9 +11,10 @@
  */
 
 import { createServer } from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile, rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, extname } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 
@@ -441,6 +442,40 @@ async function main() {
       "dropped note moved into folder",
       await isNestedIn(page, "DND Src", "DND Dst"),
     );
+
+    // --- markdown import ---------------------------------------------------
+    const importFile = join(tmpdir(), `sb-import-${Date.now()}.md`);
+    await writeFile(importFile, "# Imported Note\n\nThis came from an import.\n");
+    const fileInput = await page.$('[data-action="import-files"]');
+    check("import file input exists", fileInput !== null);
+    if (fileInput) {
+      await fileInput.uploadFile(importFile);
+      await sleep(600);
+      check(
+        "imported note appears in explorer",
+        (await page.content()).includes("sb-import-"),
+      );
+    }
+    await rm(importFile, { force: true });
+
+    // --- version history ---------------------------------------------------
+    // Open the history dialog for the active note via the command palette.
+    await page.keyboard.down("Control");
+    await page.keyboard.press("k");
+    await page.keyboard.up("Control");
+    await sleep(200);
+    await page.type('[aria-label="Command palette input"]', "Version history");
+    await sleep(150);
+    await page.keyboard.press("Enter");
+    await sleep(250);
+    check(
+      "version history dialog opens",
+      await page.evaluate(() =>
+        Boolean(document.querySelector('[role="dialog"][aria-label^="Version history"]')),
+      ),
+    );
+    await page.keyboard.press("Escape");
+    await sleep(150);
 
     // --- persistence across reload ------------------------------------------
     await page.reload({ waitUntil: "networkidle0" });

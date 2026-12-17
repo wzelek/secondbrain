@@ -10,6 +10,7 @@
 
 import { buildLinkIndex, resolveLink, type LinkIndex, type NoteIndexEntry } from "./linkindex.js";
 import { SearchIndex } from "./search.js";
+import { findUnlinkedMentions, type UnlinkedMention } from "./mentions.js";
 import {
   baseName,
   buildTree,
@@ -32,7 +33,19 @@ export type VaultEvent =
 export type VaultListener = (event: VaultEvent) => void;
 
 const FOLDERS_META_KEY = "folders";
+const HISTORY_META_KEY = "history";
 const NOTE_EXTENSION = ".md";
+/** Maximum snapshots kept per note (oldest are dropped). */
+const HISTORY_CAP = 10;
+
+/** A saved previous version of a note's content. */
+export interface VersionSnapshot {
+  /** Epoch milliseconds when the snapshot was taken. */
+  ts: number;
+  content: string;
+}
+
+type HistoryMap = Record<string, VersionSnapshot[]>;
 
 export class VaultError extends Error {
   constructor(message: string) {
@@ -53,6 +66,8 @@ export class VaultService {
   private linkIndex: LinkIndex = { notes: new Map(), tags: new Map() };
   private searchIndex = new SearchIndex();
   private loading: Promise<void> | null = null;
+  /** path -> previous content snapshots (newest last). */
+  private history = new Map<string, VersionSnapshot[]>();
 
   constructor(adapter: VaultAdapter) {
     this.adapter = adapter;
@@ -85,6 +100,7 @@ export class VaultService {
       if (data !== null) this.notes.set(path, decodeText(data));
     }
     await this.loadFoldersMeta();
+    await this.loadHistoryMeta();
     this.rebuildIndexes();
     this.emit({ type: "loaded" });
   }
@@ -100,6 +116,27 @@ export class VaultService {
 
   private async saveFoldersMeta(): Promise<void> {
     await this.adapter.writeMeta(FOLDERS_META_KEY, JSON.stringify([...this.emptyFolders]));
+  }
+
+  private async loadHistoryMeta(): Promise<void> {
+    this.history.clear();
+    try {
+      const raw = await this.adapter.readMeta(HISTORY_META_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as HistoryMap;
+        for (const [path, list] of Object.entries(parsed)) {
+          if (Array.isArray(list)) this.history.set(path, list);
+        }
+      }
+    } catch {
+      // Corrupt history is non-fatal; start fresh.
+    }
+  }
+
+  private async saveHistoryMeta(): Promise<void> {
+    const obj: HistoryMap = {};
+    for (const [path, list] of this.history) obj[path] = list;
+    await this.adapter.writeMeta(HISTORY_META_KEY, JSON.stringify(obj));
   }
 
   /** Rebuilds link + search indexes from scratch (used on load and rename). */
@@ -146,6 +183,22 @@ export class VaultService {
     const byPath = new Set(this.notes.keys());
     const byBase = this.basemap();
     return resolveLink(notePart.trim(), fromPath ?? "", byPath, byBase);
+  }
+
+  /**
+   * Notes mentioned as plain text in `path` but not linked to it. Used by the
+   * right-sidebar "Unlinked mentions" panel.
+   */
+  unlinkedMentions(path: string): UnlinkedMention[] {
+    const content = this.notes.get(path);
+    if (content === undefined) return [];
+    const entry = this.linkIndex.notes.get(path);
+    const linkedPaths = new Set(
+      (entry?.outgoing ?? [])
+        .map((l) => l.resolved)
+        .filter((p): p is string => p !== null),
+    );
+    return findUnlinkedMentions(path, content, this.notes, linkedPaths);
   }
 
   get linkIndexData(): LinkIndex {
@@ -199,12 +252,44 @@ export class VaultService {
     const validation = validatePath(normalized);
     if (!validation.ok) throw new VaultError(validation.error ?? "Invalid path");
     const existed = this.notes.has(normalized);
+    const previous = existed ? (this.notes.get(normalized) ?? "") : null;
     await this.adapter.writeFile(normalized, encodeText(content));
     this.files.add(normalized);
     this.notes.set(normalized, content);
     this.reindexNote(normalized);
+    // Snapshot the previous version for recovery (skip no-op writes).
+    if (existed && previous !== null && previous !== content) {
+      await this.pushHistory(normalized, previous);
+    }
     if (!existed) this.emit({ type: "notes-changed" });
     this.emit({ type: "note-changed", path: normalized });
+  }
+
+  /** Records a previous version of `path`, capped at HISTORY_CAP snapshots. */
+  private async pushHistory(path: string, content: string): Promise<void> {
+    const list = this.history.get(path) ?? [];
+    if (list.length > 0 && list[list.length - 1].content === content) return;
+    list.push({ ts: Date.now(), content });
+    const capped = list.length > HISTORY_CAP ? list.slice(list.length - HISTORY_CAP) : list;
+    this.history.set(path, capped);
+    await this.saveHistoryMeta();
+  }
+
+  /** Previous versions of a note (newest last); empty when none. */
+  getHistory(path: string): VersionSnapshot[] {
+    return this.history.get(path) ?? [];
+  }
+
+  /**
+   * Restores a note to a previous snapshot. writeNote snapshots the current
+   * content first, so a restore is itself undoable.
+   */
+  async restoreVersion(path: string, ts: number): Promise<void> {
+    const list = this.history.get(path);
+    if (!list) throw new VaultError(`No history for ${path}`);
+    const snapshot = list.find((v) => v.ts === ts);
+    if (!snapshot) throw new VaultError("Version not found");
+    await this.writeNote(path, snapshot.content);
   }
 
   /** Deletes a note and fixes link bookkeeping across the vault. */
@@ -216,6 +301,7 @@ export class VaultService {
     this.searchIndex.remove(path);
     this.linkIndex.notes.delete(path);
     this.dropReferences(path);
+    if (this.history.delete(path)) await this.saveHistoryMeta();
     this.emit({ type: "notes-changed" });
   }
 
@@ -257,6 +343,14 @@ export class VaultService {
     this.files.add(normalized);
     this.notes.delete(from);
     this.notes.set(normalized, finalContent);
+
+    // 3. Carry version history over to the new path.
+    const fromHistory = this.history.get(from);
+    if (fromHistory) {
+      this.history.delete(from);
+      this.history.set(normalized, fromHistory);
+      await this.saveHistoryMeta();
+    }
 
     this.rebuildIndexes();
     this.emit({ type: "notes-changed" });

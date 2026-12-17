@@ -10,6 +10,7 @@ import { useAppStore } from "../state/store.js";
 import type { FileNode } from "../core/filetree.js";
 import { baseName } from "../core/filetree.js";
 import { ConfirmDialog, PromptDialog } from "./Dialogs.js";
+import { exportNote } from "./download.js";
 import {
   ContextMenu,
   contextMenuStateFromEvent,
@@ -185,6 +186,14 @@ export function FileExplorer() {
     return [
       { id: "open", label: "Open", onClick: () => openNote(node.path) },
       { id: "rename", label: "Rename…", onClick: () => setRenaming({ path: node.path, isFolder: false }) },
+      {
+        id: "export",
+        label: "Export as Markdown",
+        onClick: () => {
+          const content = vault.readNote(node.path);
+          if (content !== null) exportNote(node.path, content);
+        },
+      },
       { id: "delete", label: "Delete note", danger: true, onClick: () => setDeleting({ kind: "file", path: node.path }) },
     ];
   };

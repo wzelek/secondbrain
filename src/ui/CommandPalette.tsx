@@ -14,7 +14,8 @@ import {
 } from "react";
 import { useAppStore } from "../state/store.js";
 import { baseName, stripMdExtension } from "../core/filetree.js";
-import { ConfirmDialog, PromptDialog } from "./Dialogs.js";
+import { ConfirmDialog, PromptDialog, HistoryDialog } from "./Dialogs.js";
+import { exportNote } from "./download.js";
 import { SearchIcon } from "./icons.js";
 
 interface PaletteItem {
@@ -29,13 +30,16 @@ type PendingAction =
   | { type: "prompt-new" }
   | { type: "prompt-rename"; path: string }
   | { type: "confirm-delete"; path: string }
+  | { type: "history"; path: string }
   | null;
 
 interface CommandPaletteProps {
+  /** Whether the search overlay is shown. Dialogs render independently. */
+  open: boolean;
   onClose: () => void;
 }
 
-export function CommandPalette({ onClose }: CommandPaletteProps) {
+export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   const vault = useAppStore((s) => s.vault);
   const activeTab = useAppStore((s) => s.activeTab);
   const openNote = useAppStore((s) => s.openNote);
@@ -48,9 +52,15 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Reset + focus the search each time the palette is opened.
   useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
+    if (!open) return;
+    setQuery("");
+    setSelected(0);
+    setError(null);
+    const t = setTimeout(() => inputRef.current?.focus(), 0);
+    return () => clearTimeout(t);
+  }, [open]);
 
   const items = useMemo<PaletteItem[]>(() => {
     if (!vault) return [];
@@ -91,7 +101,19 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
       push("cmd:delete", "Delete active note…", () =>
         setPending({ type: "confirm-delete", path: activeTab }),
       );
+      push("cmd:export", "Export note as Markdown", () => {
+        const content = vault.readNote(activeTab);
+        if (content !== null) exportNote(activeTab, content);
+      });
+      push("cmd:history", "Version history…", () =>
+        setPending({ type: "history", path: activeTab }),
+      );
     }
+    push("cmd:import", "Import Markdown files…", () => {
+      document
+        .querySelector<HTMLInputElement>('[data-action="import-files"]')
+        ?.click();
+    });
 
     const filteredCommands =
       q.length === 0 ? commands : commands.filter((c) => c.label.toLowerCase().includes(q));
@@ -164,65 +186,69 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
   if (!vault) return null;
 
   let lastGroup = "";
+  const showPalette = open && pending === null;
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/40" onMouseDown={onClose} aria-hidden="true" />
-      <div
-        className="fixed left-1/2 top-[12vh] z-50 w-full max-w-xl -translate-x-1/2 rounded-lg border border-sb-border bg-sb-panel shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Command palette"
-      >
-        <div className="flex items-center gap-2 border-b border-sb-border px-3">
-          <SearchIcon size={15} className="shrink-0 text-sb-muted" />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={onKeyDown}
-            placeholder="Search notes or run a command…"
-            className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-sb-muted"
-            aria-label="Command palette input"
-          />
-        </div>
-        <div ref={listRef} className="max-h-80 overflow-y-auto py-1">
-          {items.length === 0 && <div className="px-4 py-3 text-sm text-sb-muted">No matches.</div>}
-          {items.map((item, index) => {
-            const showGroup = item.group !== lastGroup;
-            lastGroup = item.group;
-            const isSelected = index === selected;
-            return (
-              <div key={item.id}>
-                {showGroup && (
-                  <div className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-sb-muted">
-                    {item.group}
+      {showPalette && (
+        <>
+          <div className="fixed inset-0 z-40 bg-black/40" onMouseDown={onClose} aria-hidden="true" />
+          <div
+            className="fixed left-1/2 top-[12vh] z-50 w-full max-w-xl -translate-x-1/2 rounded-lg border border-sb-border bg-sb-panel shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Command palette"
+          >
+            <div className="flex items-center gap-2 border-b border-sb-border px-3">
+              <SearchIcon size={15} className="shrink-0 text-sb-muted" />
+              <input
+                ref={inputRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Search notes or run a command…"
+                className="w-full bg-transparent py-3 text-sm outline-none placeholder:text-sb-muted"
+                aria-label="Command palette input"
+              />
+            </div>
+            <div ref={listRef} className="max-h-80 overflow-y-auto py-1">
+              {items.length === 0 && (
+                <div className="px-4 py-3 text-sm text-sb-muted">No matches.</div>
+              )}
+              {items.map((item, index) => {
+                const showGroup = item.group !== lastGroup;
+                lastGroup = item.group;
+                const isSelected = index === selected;
+                return (
+                  <div key={item.id}>
+                    {showGroup && (
+                      <div className="px-4 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-sb-muted">
+                        {item.group}
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      data-selected={isSelected}
+                      className={`flex w-full items-center gap-2 px-4 py-1.5 text-left text-sm ${
+                        isSelected ? "bg-sb-active" : "hover:bg-sb-hover"
+                      }`}
+                      onMouseEnter={() => setSelected(index)}
+                      onClick={() => runItem(item)}
+                    >
+                      <span className="truncate">{item.label}</span>
+                      {item.hint && (
+                        <span className="ml-auto truncate text-[11px] text-sb-muted">
+                          {item.hint}
+                        </span>
+                      )}
+                    </button>
                   </div>
-                )}
-                <button
-                  type="button"
-                  data-selected={isSelected}
-                  className={`flex w-full items-center gap-2 px-4 py-1.5 text-left text-sm ${
-                    isSelected ? "bg-sb-active" : "hover:bg-sb-hover"
-                  }`}
-                  onMouseEnter={() => setSelected(index)}
-                  onClick={() => runItem(item)}
-                >
-                  <span className="truncate">{item.label}</span>
-                  {item.hint && (
-                    <span className="ml-auto truncate text-[11px] text-sb-muted">{item.hint}</span>
-                  )}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        {error && (
-          <div className="border-t border-sb-border px-4 py-2 text-xs text-sb-danger" role="alert">
-            {error}
+                );
+              })}
+            </div>
           </div>
-        )}
-      </div>
+        </>
+      )}
 
       {pending?.type === "prompt-new" && (
         <PromptDialog
@@ -298,6 +324,38 @@ export function CommandPalette({ onClose }: CommandPaletteProps) {
           }}
           onCancel={() => setPending(null)}
         />
+      )}
+
+      {pending?.type === "history" && (
+        <HistoryDialog
+          path={pending.path}
+          versions={vault.getHistory(pending.path)}
+          onRestore={(ts) => {
+            void (async () => {
+              try {
+                await vault.restoreVersion(pending.path, ts);
+                setError(null);
+              } catch (e) {
+                setError(e instanceof Error ? e.message : String(e));
+              } finally {
+                setPending(null);
+              }
+            })();
+          }}
+          onClose={() => setPending(null)}
+        />
+      )}
+
+      {error && (
+        <div
+          className="fixed bottom-4 left-1/2 z-[60] flex -translate-x-1/2 items-center gap-2 rounded-md border border-sb-border bg-sb-panel px-4 py-2 text-xs text-sb-danger shadow-lg"
+          role="alert"
+        >
+          <span>{error}</span>
+          <button type="button" className="underline" onClick={() => setError(null)}>
+            dismiss
+          </button>
+        </div>
       )}
     </>
   );
