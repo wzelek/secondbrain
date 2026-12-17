@@ -31,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Attachments: attach files (sidebar button or palette command) stored under
   `attachments/` with an embed inserted at the cursor; `![[image.png]]` renders
   as an image (or a download link for other types) via object URLs.
+- Context menus everywhere: editor (bold / italic / strikethrough / code /
+  heading / checklist / wikilink actions) and preview links (open / create /
+  open-in-new-tab / copy link text), on top of the explorer and tab menus.
 
 ### Fixed
 

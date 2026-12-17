@@ -7,7 +7,7 @@
  * - External vault changes sync in when the editor is not dirty
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { EditorState, type Extension } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
@@ -26,12 +26,22 @@ import { computeStats } from "../core/stats.js";
 import { baseName, stripMdExtension } from "../core/filetree.js";
 import {
   boldTransform,
+  codeTransform,
   commandFrom,
   cycleHeading,
   italicTransform,
+  strikethroughTransform,
   toggleChecklist,
+  wikilinkTransform,
+  type Transform,
 } from "./editorTransforms.js";
 import { livePreviewExtension } from "./livePreview.js";
+import {
+  ContextMenu,
+  contextMenuStateFromEvent,
+  type ContextMenuItem,
+  type ContextMenuState,
+} from "./ContextMenu.js";
 
 const AUTOSAVE_DELAY_MS = 600;
 const STATS_DELAY_MS = 300;
@@ -117,6 +127,7 @@ export function EditorPane({ path }: EditorPaneProps) {
   const statsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pathRef = useRef(path);
   pathRef.current = path;
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -211,6 +222,42 @@ export function EditorPane({ path }: EditorPaneProps) {
     editorRegistry.set(currentPath, view);
     flushRegistry.set(currentPath, flushSave);
 
+    // Right-click context menu with markdown formatting actions.
+    const applyTransform = (transform: Transform) => {
+      const result = transform(view.state);
+      if (result) {
+        view.dispatch(result.transaction);
+        view.focus();
+      }
+    };
+    const onContextMenu = (event: MouseEvent) => {
+      const items: ContextMenuItem[] = [
+        { id: "bold", label: "Bold", onClick: () => applyTransform(boldTransform) },
+        { id: "italic", label: "Italic", onClick: () => applyTransform(italicTransform) },
+        {
+          id: "strikethrough",
+          label: "Strikethrough",
+          onClick: () => applyTransform(strikethroughTransform),
+        },
+        { id: "code", label: "Inline code", onClick: () => applyTransform(codeTransform) },
+        { id: "sep-format", label: "", separator: true },
+        { id: "heading", label: "Cycle heading", onClick: () => applyTransform(cycleHeading) },
+        {
+          id: "checklist",
+          label: "Toggle checklist",
+          onClick: () => applyTransform(toggleChecklist),
+        },
+        { id: "sep-insert", label: "", separator: true },
+        {
+          id: "wikilink",
+          label: "Wrap selection as wikilink",
+          onClick: () => applyTransform(wikilinkTransform),
+        },
+      ];
+      setMenu(contextMenuStateFromEvent(event, items));
+    };
+    view.dom.addEventListener("contextmenu", onContextMenu);
+
     // Initial stats.
     const stats = computeStats(content);
     setEditorStatus({ words: stats.words, characters: stats.characters, saveState: "saved" });
@@ -242,10 +289,16 @@ export function EditorPane({ path }: EditorPaneProps) {
       }
       editorRegistry.delete(mountedPath);
       flushRegistry.delete(mountedPath);
+      view.dom.removeEventListener("contextmenu", onContextMenu);
       view.destroy();
       viewRef.current = null;
     };
   }, [path, vault, setEditorStatus]);
 
-  return <div ref={containerRef} className="h-full overflow-hidden" data-editor-path={path} />;
+  return (
+    <>
+      <div ref={containerRef} className="h-full overflow-hidden" data-editor-path={path} />
+      <ContextMenu state={menu} onClose={() => setMenu(null)} />
+    </>
+  );
 }

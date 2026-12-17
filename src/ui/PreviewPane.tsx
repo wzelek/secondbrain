@@ -1,13 +1,20 @@
 /**
  * Reading/preview pane: renders the note through the shared markdown
- * pipeline, handles wikilink clicks (open, or create when broken), and
- * resolves attachment embeds ("![[image.png]]") to object URLs.
+ * pipeline, handles wikilink clicks (open, or create when broken), shows a
+ * right-click context menu for links, and resolves attachment embeds
+ * ("![[image.png]]") to object URLs.
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAppStore } from "../state/store.js";
 import { extractWikiLinks, stripFrontmatter } from "../core/wikilinks.js";
 import { renderMarkdown, type RenderContext } from "./markdown.js";
+import {
+  ContextMenu,
+  contextMenuStateFromEvent,
+  type ContextMenuState,
+  type ContextMenuItem,
+} from "./ContextMenu.js";
 
 interface PreviewPaneProps {
   path: string;
@@ -36,6 +43,7 @@ export function PreviewPane({ path }: PreviewPaneProps) {
   const vaultVersion = useAppStore((s) => s.vaultVersion);
   const openNote = useAppStore((s) => s.openNote);
   const containerRef = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<ContextMenuState | null>(null);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -89,14 +97,8 @@ export function PreviewPane({ path }: PreviewPaneProps) {
 
     void render();
 
-    const onClick = (event: MouseEvent) => {
-      const anchor = (event.target as HTMLElement).closest?.("a") as HTMLAnchorElement | null;
-      if (!anchor) return;
-      const href = anchor.getAttribute("href") ?? "";
-      const match = /^#(?:wikilink|brokenlink|embedlink):(.+)$/.exec(href);
-      if (!match) return; // normal in-page anchor or attachment link
-      event.preventDefault();
-      const raw = decodeURIComponent(match[1]);
+    /** Resolve a wikilink raw target and open it (creating when broken). */
+    const openTarget = (raw: string) => {
       const target = raw.split("|")[0].split("#")[0].trim();
       if (target.length === 0) return;
       const resolved = service.resolveTarget(target, path);
@@ -104,7 +106,6 @@ export function PreviewPane({ path }: PreviewPaneProps) {
         openNote(resolved);
         return;
       }
-      // Broken link: create the note (Obsidian behavior on click).
       void (async () => {
         try {
           const created = await service.createNote(target);
@@ -115,19 +116,68 @@ export function PreviewPane({ path }: PreviewPaneProps) {
       })();
     };
 
+    const onClick = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement).closest?.("a") as HTMLAnchorElement | null;
+      if (!anchor) return;
+      const href = anchor.getAttribute("href") ?? "";
+      const match = /^#(?:wikilink|brokenlink|embedlink):(.+)$/.exec(href);
+      if (!match) return; // normal in-page anchor or attachment link
+      event.preventDefault();
+      openTarget(decodeURIComponent(match[1]));
+    };
+
+    const onContextMenu = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement).closest?.("a") as HTMLAnchorElement | null;
+      if (!anchor) return; // let the browser show its default menu
+      const href = anchor.getAttribute("href") ?? "";
+      const text = anchor.textContent ?? "";
+      const items: ContextMenuItem[] = [];
+
+      const wikilink = /^#(?:wikilink|brokenlink|embedlink):(.+)$/.exec(href);
+      if (wikilink) {
+        const broken = href.startsWith("#brokenlink:");
+        items.push({
+          id: "open",
+          label: broken ? "Create note" : "Open note",
+          onClick: () => openTarget(decodeURIComponent(wikilink[1])),
+        });
+      } else if (/^https?:\/\//.test(href)) {
+        items.push({
+          id: "open-ext",
+          label: "Open in new tab",
+          onClick: () => window.open(href, "_blank", "noopener,noreferrer"),
+        });
+      } else {
+        return; // attachment / other links: native menu
+      }
+      items.push({
+        id: "copy",
+        label: "Copy link text",
+        onClick: () => {
+          void navigator.clipboard?.writeText(text).catch(() => undefined);
+        },
+      });
+      setMenu(contextMenuStateFromEvent(event, items));
+    };
+
     container.addEventListener("click", onClick);
+    container.addEventListener("contextmenu", onContextMenu);
     return () => {
       cancelled = true;
       container.removeEventListener("click", onClick);
+      container.removeEventListener("contextmenu", onContextMenu);
       for (const url of createdUrls) URL.revokeObjectURL(url);
     };
   }, [path, vault, vaultVersion, openNote]);
 
   return (
-    <div
-      ref={containerRef}
-      className="sb-preview h-full overflow-y-auto px-6 py-4"
-      data-preview-path={path}
-    />
+    <>
+      <div
+        ref={containerRef}
+        className="sb-preview h-full overflow-y-auto px-6 py-4"
+        data-preview-path={path}
+      />
+      <ContextMenu state={menu} onClose={() => setMenu(null)} />
+    </>
   );
 }

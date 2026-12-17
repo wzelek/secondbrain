@@ -306,6 +306,22 @@ async function main() {
     );
     check("live preview styles headings", liveHeadingCount > 0);
 
+    // Editor context menu (right-click inside the editor).
+    const cmContent = await page.$(".cm-content");
+    if (cmContent) {
+      await cmContent.click({ button: "right" });
+      await sleep(200);
+      const editorMenu = await page.evaluate(
+        () => document.querySelector('[role="menu"]')?.textContent ?? "",
+      );
+      check(
+        "editor context menu opens",
+        editorMenu.includes("Bold") && editorMenu.includes("Strikethrough"),
+      );
+      await page.keyboard.press("Escape");
+      await sleep(150);
+    }
+
     // --- backlinks panel ----------------------------------------------------
     // Create a second note linking to the first.
     const buttons2 = await page.$$("button");

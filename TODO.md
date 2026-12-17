@@ -84,7 +84,7 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
 
 ---
 
-## Milestone 2 — Editor depth & vault management (PHASE 3+4 remainder) — IN PROGRESS
+## Milestone 2 — Editor depth & vault management (PHASE 3+4 remainder) — COMPLETE
 
 - [x] Live Preview styling in editor (wikilink/embed/heading/task decorations
       inside CodeMirror). Note: enhances the source in place (markers stay
@@ -111,7 +111,8 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
       under `attachments/`, embed inserted at the cursor; `![[image.png]]`
       renders as <img> (images) or a download link (other files) via object
       URLs. Inline vs block image sizing is basic.
-- [ ] Editor & preview-link context menus
+- [x] Context menus: explorer rows, tabs, editor (markdown formatting actions)
+      and preview links (open / create / open-in-new-tab / copy text).
 - [ ] External filesystem change detection (File System Access API polling) —
       deferred to Milestone 7 (desktop/filesystem adapter)
 

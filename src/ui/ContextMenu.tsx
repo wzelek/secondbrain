@@ -6,13 +6,7 @@
  * and disabled state. Keyboard-accessible (arrow keys + Enter).
  */
 
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-} from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 export interface ContextMenuItem {
   id: string;
@@ -120,9 +114,17 @@ export function ContextMenu({ state, onClose }: ContextMenuProps) {
   );
 }
 
-/** Helper to open a context menu from a mouse event. */
+/** Minimal event shape needed to position a context menu. */
+export interface PositionedEvent {
+  preventDefault(): void;
+  stopPropagation(): void;
+  clientX: number;
+  clientY: number;
+}
+
+/** Helper to open a context menu from a mouse event (React or native). */
 export function contextMenuStateFromEvent(
-  e: ReactMouseEvent,
+  e: PositionedEvent,
   items: ContextMenuItem[],
 ): ContextMenuState {
   e.preventDefault();
