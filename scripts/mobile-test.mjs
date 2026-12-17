@@ -239,6 +239,19 @@ async function main() {
     );
     check("still no horizontal overflow", overflow2 <= 1, `overflow: ${overflow2}px`);
 
+    // --- safe-area regression ---------------------------------------------------
+    // Simulate a home-indicator inset (~34px on modern iPhones). The status bar
+    // must GROW to fit content + inset; a fixed height would clip the text.
+    const safeAreaOk = await page.evaluate(() => {
+      const footer = document.querySelector("footer");
+      if (!footer) return false;
+      footer.style.paddingBottom = "34px";
+      const height = footer.getBoundingClientRect().height;
+      footer.style.paddingBottom = "";
+      return height >= 40;
+    });
+    check("status bar survives safe-area inset (no clipping)", safeAreaOk);
+
     const realErrors = errors.filter(
       (e) => !e.includes("favicon") && !e.includes("DevTools"),
     );

@@ -22,7 +22,7 @@ export function StatusBar() {
         : "text-sb-warning";
 
   return (
-    <footer className="sb-safe-bottom flex h-7 shrink-0 items-center gap-4 border-t border-sb-border bg-sb-panel px-3 text-[11px] text-sb-muted">
+    <footer className="sb-safe-bottom flex min-h-7 shrink-0 items-center gap-4 border-t border-sb-border bg-sb-panel px-3 text-[11px] text-sb-muted">
       <span className="flex items-center gap-1.5">
         <span className="inline-block h-1.5 w-1.5 rounded-full bg-sb-success" aria-hidden="true" />
         <span className="hidden sm:inline">Local vault · </span>
