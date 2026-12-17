@@ -200,7 +200,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             aria-hidden="true"
           />
           <div
-            className="fixed left-1/2 top-[12vh] z-50 w-full max-w-xl -translate-x-1/2 rounded-lg border border-sb-border bg-sb-panel shadow-2xl"
+            className="fixed inset-x-4 top-[12vh] z-50 mx-auto max-w-xl rounded-lg border border-sb-border bg-sb-panel shadow-2xl"
             role="dialog"
             aria-modal="true"
             aria-label="Command palette"

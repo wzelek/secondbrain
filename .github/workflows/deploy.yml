@@ -40,6 +40,10 @@ jobs:
         run: |
           export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium || true)"
           node scripts/smoke-test.mjs
+      - name: Mobile E2E smoke test
+        run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium-browser || command -v chromium || true)"
+          node scripts/mobile-test.mjs
       - name: Ensure GitHub Pages is enabled (build_type=workflow)
         run: |
           code=$(curl -s -o /tmp/pages-get.json -w "%{http_code}" \

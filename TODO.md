@@ -113,6 +113,11 @@ Legend: `[x]` done · `[~]` partially done · `[ ]` not started
       URLs. Inline vs block image sizing is basic.
 - [x] Context menus: explorer rows, tabs, editor (markdown formatting actions)
       and preview links (open / create / open-in-new-tab / copy text).
+- [x] Mobile/responsive layout: below 1024px the sidebars become slide-in
+      drawers under a mobile top bar (explorer / new note / title / search /
+      details), touch-visible row actions, 16px touch inputs (no iOS zoom),
+      dynamic viewport height, notch safe areas, compact status bar.
+      Covered by scripts/mobile-test.mjs (phone emulation, taps, overflow).
 - [ ] External filesystem change detection (File System Access API polling) —
       deferred to Milestone 7 (desktop/filesystem adapter)
 

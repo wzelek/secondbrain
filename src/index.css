@@ -60,6 +60,13 @@ body,
   height: 100%;
 }
 
+/* Dynamic viewport height keeps the layout correct under mobile browser
+   chrome (URL bars that collapse/expand). */
+#root {
+  height: 100vh;
+  height: 100dvh;
+}
+
 body {
   margin: 0;
   background: var(--sb-bg);
@@ -75,6 +82,51 @@ body {
     sans-serif;
   font-size: 14px;
   overflow: hidden;
+}
+
+/* Notch / home-indicator safe areas (used with viewport-fit=cover). */
+.sb-safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.sb-safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Mobile drawer slide-in animations. */
+@keyframes sb-slide-in-left {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes sb-slide-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+.sb-drawer-left {
+  animation: sb-slide-in-left 0.18s ease-out;
+}
+.sb-drawer-right {
+  animation: sb-slide-in-right 0.18s ease-out;
+}
+
+/* Touch devices: 16px form controls prevent iOS/Android zoom-on-focus and
+   improve readability. */
+@media (hover: none) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  .cm-editor {
+    font-size: 16px;
+  }
 }
 
 /* Thin scrollbars that match the theme. */

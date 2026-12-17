@@ -1,10 +1,11 @@
 /**
- * Application shell: resizable sidebars, tabbed workspace, status bar,
- * command palette and global keyboard shortcuts.
+ * Application shell: resizable sidebars (desktop) / slide-in drawers (mobile),
+ * tabbed workspace, status bar, command palette and global shortcuts.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAppStore } from "./state/store.js";
+import { baseName, stripMdExtension } from "./core/filetree.js";
 import { CommandPalette } from "./ui/CommandPalette.js";
 import { EditorArea } from "./ui/EditorArea.js";
 import { flushEditor, getEditorView } from "./ui/EditorPane.js";
@@ -13,6 +14,11 @@ import { LeftSidebar } from "./ui/LeftSidebar.js";
 import { RightSidebar } from "./ui/RightSidebar.js";
 import { StatusBar } from "./ui/StatusBar.js";
 import { TabBar } from "./ui/TabBar.js";
+import { PanelLeftIcon, PanelRightIcon, PlusIcon, SearchIcon } from "./ui/icons.js";
+import { useMediaQuery } from "./ui/useMediaQuery.js";
+
+/** Below this width the sidebars become overlay drawers. */
+const MOBILE_QUERY = "(max-width: 1023px)";
 
 export default function App() {
   const ready = useAppStore((s) => s.ready);
@@ -22,12 +28,20 @@ export default function App() {
   const rightSidebar = useAppStore((s) => s.rightSidebar);
   const leftWidth = useAppStore((s) => s.leftWidth);
   const rightWidth = useAppStore((s) => s.rightWidth);
+  const activeTab = useAppStore((s) => s.activeTab);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const isMobile = useMediaQuery(MOBILE_QUERY);
+  const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
 
   // Theme class on <html> (Tailwind dark variant hooks into it).
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark");
   }, [theme]);
+
+  // On mobile, navigating to a note closes an open drawer.
+  useEffect(() => {
+    setDrawer(null);
+  }, [activeTab, isMobile]);
 
   // Global keyboard shortcuts.
   useEffect(() => {
@@ -103,6 +117,80 @@ export default function App() {
     );
   }
 
+  const title = activeTab ? baseName(stripMdExtension(activeTab)) : "SecondBrain";
+
+  const quickNewNote = async () => {
+    const vault = useAppStore.getState().vault;
+    if (!vault) return;
+    try {
+      const path = await vault.createNote("Untitled note");
+      useAppStore.getState().openNote(path);
+    } catch {
+      // creation failures surface via the vault UI; ignore here
+    }
+  };
+
+  if (isMobile) {
+    return (
+      <div className="flex h-full flex-col">
+        <header className="sb-safe-top flex items-center gap-1 border-b border-sb-border bg-sb-panel px-2 py-1.5">
+          <TopBarButton
+            label="Open file explorer"
+            onClick={() => setDrawer((d) => (d === "left" ? null : "left"))}
+          >
+            <PanelLeftIcon size={18} />
+          </TopBarButton>
+          <TopBarButton label="New note" onClick={() => void quickNewNote()}>
+            <PlusIcon size={18} />
+          </TopBarButton>
+          <div className="min-w-0 flex-1 truncate px-2 text-center text-sm font-medium" title={title}>
+            {title}
+          </div>
+          <TopBarButton label="Search and commands" onClick={() => setPaletteOpen(true)}>
+            <SearchIcon size={18} />
+          </TopBarButton>
+          <TopBarButton
+            label="Open details panel"
+            onClick={() => setDrawer((d) => (d === "right" ? null : "right"))}
+          >
+            <PanelRightIcon size={18} />
+          </TopBarButton>
+        </header>
+
+        <div className="relative flex min-h-0 flex-1">
+          <main className="flex min-w-0 flex-1 flex-col bg-sb-bg">
+            <TabBar />
+            <EditorArea />
+          </main>
+
+          {drawer !== null && (
+            <>
+              <div
+                className="absolute inset-0 z-30 bg-black/40"
+                onClick={() => setDrawer(null)}
+                aria-hidden="true"
+              />
+              <div
+                className={`absolute inset-y-0 z-40 w-[85%] max-w-80 bg-sb-panel shadow-2xl ${
+                  drawer === "left" ? "sb-drawer-left left-0" : "sb-drawer-right right-0"
+                }`}
+                role="dialog"
+                aria-modal="true"
+                aria-label={drawer === "left" ? "File explorer drawer" : "Details drawer"}
+              >
+                {drawer === "left" ? <LeftSidebar /> : <RightSidebar />}
+              </div>
+            </>
+          )}
+        </div>
+
+        <StatusBar />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+        <GraphModal />
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex min-h-0 flex-1">
@@ -139,6 +227,28 @@ export default function App() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <GraphModal />
     </div>
+  );
+}
+
+function TopBarButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="rounded-md p-2 text-sb-muted hover:bg-sb-hover hover:text-sb-text"
+    >
+      {children}
+    </button>
   );
 }
 

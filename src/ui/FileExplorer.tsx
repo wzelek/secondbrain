@@ -287,7 +287,7 @@ export function FileExplorer() {
           )}
 
           {!isRenaming && (
-            <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex">
+            <span className="ml-auto hidden shrink-0 items-center gap-0.5 group-hover:flex [@media(hover:none)]:flex">
               {!isFolder && (
                 <IconButton
                   title="Rename note"

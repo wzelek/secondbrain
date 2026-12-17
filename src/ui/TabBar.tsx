@@ -72,7 +72,7 @@ export function TabBar() {
               }
             }}
             onContextMenu={(e) => setMenu(contextMenuStateFromEvent(e, menuFor(path)))}
-            className={`group flex max-w-52 cursor-pointer items-center gap-1.5 rounded-t-md border-t border-x px-3 py-1.5 text-xs ${
+            className={`group flex max-w-52 shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md border-t border-x px-3 py-1.5 text-xs ${
               isActive
                 ? "border-sb-border bg-sb-bg text-sb-text"
                 : "border-transparent bg-transparent text-sb-muted hover:bg-sb-hover"
@@ -84,7 +84,9 @@ export function TabBar() {
               type="button"
               aria-label={`Close ${title}`}
               className={`rounded p-0.5 hover:bg-sb-active ${
-                isActive ? "visible" : "invisible group-hover:visible"
+                isActive
+                  ? "visible"
+                  : "invisible group-hover:visible [@media(hover:none)]:visible"
               }`}
               onClick={(e) => {
                 e.stopPropagation();

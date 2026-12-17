@@ -38,6 +38,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   loaded) of notes as nodes and resolved wikilinks as edges; node size by
   connection count, click-to-open, active-note neighborhood highlight,
   note-search + hide-orphans filters, auto-rebuild on vault changes.
+- Mobile version: below 1024px the layout switches to a phone UI — slide-in
+  drawer sidebars under a mobile top bar (explorer, new note, note title,
+  search/commands, details panel), touch-visible row actions and tab close
+  buttons, 16px touch inputs (prevents iOS zoom-on-focus), dynamic viewport
+  height (100dvh), notch safe areas, compact status bar, and viewport-fitted
+  dialogs/palette. Verified by a dedicated phone-emulation E2E test
+  (scripts/mobile-test.mjs) wired into the deploy workflow.
 
 ### Fixed
 
